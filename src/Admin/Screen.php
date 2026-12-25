@@ -69,6 +69,7 @@ final class Screen {
 				'running' => __( 'Running…', 'performant-checkout-test' ),
 				'runNow'  => __( 'Run now', 'performant-checkout-test' ),
 				'failed'  => __( 'The test could not be run:', 'performant-checkout-test' ),
+				'steps'   => self::step_labels(),
 			)
 		);
 	}
@@ -98,7 +99,7 @@ final class Screen {
 	 */
 	private static function table( array $results ): void {
 		echo '<table class="widefat striped" id="perfchk-results"' . ( $results ? '' : ' hidden' ) . '><thead><tr>';
-		foreach ( array( 'Date', 'Trigger', 'Result', 'Step', 'Cause', 'Fix', 'Time' ) as $head ) {
+		foreach ( self::headers() as $head ) {
 			echo '<th>' . esc_html( $head ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
@@ -113,6 +114,64 @@ final class Screen {
 	}
 
 	/**
+	 * The table headers, translated (escaped when printed).
+	 *
+	 * @return string[]
+	 */
+	private static function headers(): array {
+		return array(
+			__( 'Date', 'performant-checkout-test' ),
+			__( 'Trigger', 'performant-checkout-test' ),
+			__( 'Result', 'performant-checkout-test' ),
+			__( 'Step', 'performant-checkout-test' ),
+			__( 'Cause', 'performant-checkout-test' ),
+			__( 'Fix', 'performant-checkout-test' ),
+			__( 'Time', 'performant-checkout-test' ),
+		);
+	}
+
+	/**
+	 * A status in plain words; an unknown status is shown as stored.
+	 *
+	 * @param string $status pass, fail, blocked, skipped or not_reached.
+	 */
+	public static function status_label( string $status ): string {
+		$labels = array(
+			'pass'        => __( 'Passed', 'performant-checkout-test' ),
+			'fail'        => __( 'Failed', 'performant-checkout-test' ),
+			'blocked'     => __( 'Blocked', 'performant-checkout-test' ),
+			'skipped'     => __( 'Skipped', 'performant-checkout-test' ),
+			'not_reached' => __( 'Not reached', 'performant-checkout-test' ),
+		);
+		return $labels[ $status ] ?? $status;
+	}
+
+	/**
+	 * A step key in plain words; a key added through perfchk_steps is shown as stored.
+	 *
+	 * @param string $key Step key.
+	 */
+	public static function step_label( string $key ): string {
+		return self::step_labels()[ $key ] ?? $key;
+	}
+
+	/**
+	 * Every built-in step key with its plain-words label (also passed to assets/admin.js).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function step_labels(): array {
+		return array(
+			'add_to_cart'    => __( 'Add to cart', 'performant-checkout-test' ),
+			'cart_page'      => __( 'Cart page', 'performant-checkout-test' ),
+			'checkout_page'  => __( 'Checkout page', 'performant-checkout-test' ),
+			'shipping_rates' => __( 'Shipping rates', 'performant-checkout-test' ),
+			'order_created'  => __( 'Order created', 'performant-checkout-test' ),
+			'thank_you'      => __( 'Thank-you page', 'performant-checkout-test' ),
+		);
+	}
+
+	/**
 	 * The cell texts of one row.
 	 *
 	 * @param array<string, mixed> $row Result row.
@@ -122,7 +181,7 @@ final class Screen {
 		$step = '';
 		foreach ( (array) ( $row['steps'] ?? array() ) as $line ) {
 			if ( is_array( $line ) && 'pass' !== ( $line['status'] ?? '' ) && 'not_reached' !== ( $line['status'] ?? '' ) ) {
-				$step = (string) ( $line['key'] ?? '' );
+				$step = self::step_label( (string) ( $line['key'] ?? '' ) );
 				break;
 			}
 		}
@@ -130,7 +189,7 @@ final class Screen {
 		return array(
 			(string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) ( $row['started_at'] ?? 0 ) ),
 			$trigger,
-			(string) ( $row['status'] ?? '' ),
+			self::status_label( (string) ( $row['status'] ?? '' ) ),
 			$step,
 			(string) ( $row['cause'] ?? '' ),
 			(string) ( $row['fix'] ?? '' ),
