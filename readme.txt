@@ -17,4 +17,5 @@ Performant Checkout Test is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* The run places the test order with the test gateway (block or classic checkout) and checks the thank-you page; WooCommerce's own error text is the cause, and a required field the test cannot fill is named. Filter `perfchk_address` changes the test address.
 * The Checkout Test screen shows results and steps in plain words, and always starts from the empty state in its tests.
