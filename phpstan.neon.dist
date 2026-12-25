@@ -15,3 +15,8 @@ parameters:
 		-
 			message: '#WC_Product_Simple#'
 			path: src/Product.php
+		-
+			message: '#WC_Order|WC_Payment_Gateway|wc_get_order|Gateway\\Method::#'
+			paths:
+				- src/Gateway.php
+				- src/Gateway/Method.php
