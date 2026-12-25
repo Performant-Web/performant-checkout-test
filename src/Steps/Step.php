@@ -20,10 +20,10 @@ interface Step {
 	public function keys(): array;
 
 	/**
-	 * Run the step. Return one line per key it reached; stop at the first line that is not pass.
+	 * Run the step. Return one line per key it reached (fix is '' when there is none); stop at the first line that is not pass.
 	 *
 	 * @param Context $ctx The run state.
-	 * @return array<int, array{key: string, status: string, ms: int, cause: string}>
+	 * @return array<int, array{key: string, status: string, ms: int, cause: string, fix?: string}>
 	 */
 	public function run( Context $ctx ): array;
 }

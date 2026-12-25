@@ -48,6 +48,64 @@ class ScreenTest extends WP_UnitTestCase {
 		return $this->render();
 	}
 
+	public function test_pass_header_is_green() {
+		$html = $this->render_one_row( array( 'status' => 'pass' ) );
+		$this->assertStringContainsString( 'notice-success inline', $html );
+		$this->assertStringContainsString( 'Every step worked.', $html );
+	}
+
+	public function test_fail_header_is_red_with_cause_fix_and_link() {
+		$html = $this->render_one_row(
+			array(
+				'status' => 'fail',
+				'cause'  => 'No rates',
+				'fix'    => 'Add a zone.',
+				'steps'  => array(
+					array(
+						'key'    => 'shipping_rates',
+						'status' => 'fail',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( 'notice-error inline', $html );
+		$this->assertStringContainsString( 'The last test failed at Shipping rates: No rates', $html );
+		$this->assertStringContainsString( 'Fix: Add a zone.', $html );
+		$this->assertStringContainsString( 'href="https://performantweb.com/guides/checkout-test/#shipping_rates"', $html );
+		$this->assertStringContainsString( 'Learn more', $html );
+	}
+
+	public function test_blocked_header_is_amber_and_a_missing_fix_gets_the_default() {
+		$html = $this->render_one_row(
+			array(
+				'status' => 'blocked',
+				'cause'  => 'Firewall',
+				'steps'  => array(
+					array(
+						'key'    => 'checkout_page',
+						'status' => 'blocked',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( 'notice-warning inline', $html );
+		$this->assertStringContainsString( 'blocked at Checkout page: Firewall', $html );
+		$this->assertStringContainsString( 'Fix: Check what changed on the site', $html );
+	}
+
+	public function test_no_results_means_no_header() {
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'The last test', $html );
+	}
+
+	public function test_a_stored_alert_error_is_printed() {
+		Store::set_alert_state( 'cart_page', 'Could not instantiate mail function' );
+		$html = $this->render();
+		$this->assertStringContainsString( 'The alert email could not be sent on', $html );
+		$this->assertStringContainsString( 'Could not instantiate mail function', $html );
+		$this->assertStringContainsString( 'Fix: check that the site can send email', $html );
+	}
+
 	public function test_table_headers_are_translated() {
 		$filter = function ( $translated, $text, $domain ) {
 			return ( 'Result' === $text && 'performant-checkout-test' === $domain ) ? 'Outcome' : $translated;
@@ -73,7 +131,7 @@ class ScreenTest extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( '<td>Failed</td>', $html );
 		$this->assertStringContainsString( '<td>Shipping rates</td>', $html );
-		$this->assertStringNotContainsString( 'shipping_rates', $html );
+		$this->assertStringNotContainsString( '<td>shipping_rates</td>', $html );
 	}
 
 	public function test_unknown_step_key_renders_escaped_as_stored() {

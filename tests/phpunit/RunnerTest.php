@@ -90,6 +90,18 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( 'not_reached', $this->status_of( $row, 'checkout_page' ) );
 	}
 
+	public function test_a_blocked_line_fix_reaches_the_row() {
+		Fake_Step::$script['cart_page'] = array( 'blocked', 'Firewall', 'Allow requests from the site.' );
+		$row                            = $this->runner()->run( 'manual' );
+		$this->assertSame( 'Allow requests from the site.', $row['fix'] );
+		$this->assertSame( '', $row['steps'][0]['fix'] );
+	}
+
+	public function test_a_pass_row_has_an_empty_fix() {
+		$row = $this->runner()->run( 'manual' );
+		$this->assertSame( '', $row['fix'] );
+	}
+
 	public function test_a_held_lock_skips_without_calling_a_step() {
 		set_transient( Runner::LOCK, 'cart_page', 120 );
 		$row = $this->runner()->run( 'schedule' );

@@ -25,7 +25,7 @@ final class Cart implements Step {
 	 * Run the step.
 	 *
 	 * @param Context $ctx Run state.
-	 * @return array<int, array{key: string, status: string, ms: int, cause: string}>
+	 * @return array<int, array{key: string, status: string, ms: int, cause: string, fix: string}>
 	 */
 	public function run( Context $ctx ): array {
 		$add = $this->add_to_cart( $ctx );
@@ -39,13 +39,13 @@ final class Cart implements Step {
 	 * Start the session, read the nonce and add the product.
 	 *
 	 * @param Context $ctx Run state.
-	 * @return array{key: string, status: string, ms: int, cause: string}
+	 * @return array{key: string, status: string, ms: int, cause: string, fix: string}
 	 */
 	private function add_to_cart( Context $ctx ): array {
 		$start = $ctx->loopback->request( 'GET', rest_url( 'wc/store/v1/cart' ) );
 		$ms    = $start['ms'];
 		if ( 'pass' !== $start['status'] ) {
-			return $this->line( 'add_to_cart', $start['status'], $ms, $start['cause'] );
+			return $this->line( 'add_to_cart', $start['status'], $ms, $start['cause'], $start['fix'] );
 		}
 		$ctx->store_api_nonce = $this->nonce( $start['headers'] );
 
@@ -69,7 +69,7 @@ final class Cart implements Step {
 		$data = json_decode( $add['body'], true );
 		if ( 'pass' !== $add['status'] ) {
 			$cause = is_array( $data ) && ! empty( $data['message'] ) ? (string) $data['message'] : $add['cause'];
-			return $this->line( 'add_to_cart', $add['status'], $ms, $cause );
+			return $this->line( 'add_to_cart', $add['status'], $ms, $cause, $add['fix'] );
 		}
 		if ( ! $this->cart_has_product( $data, $ctx->product_id ) ) {
 			return $this->line( 'add_to_cart', 'fail', $ms, 'The cart does not hold the test product after adding it' );
@@ -81,14 +81,14 @@ final class Cart implements Step {
 	 * Open the cart page.
 	 *
 	 * @param Context $ctx Run state.
-	 * @return array{key: string, status: string, ms: int, cause: string}
+	 * @return array{key: string, status: string, ms: int, cause: string, fix: string}
 	 */
 	private function cart_page( Context $ctx ): array {
 		if ( wc_get_page_id( 'cart' ) < 1 ) {
 			return $this->line( 'cart_page', 'fail', 0, 'No cart page is set (WooCommerce → Settings → Advanced)' );
 		}
 		$page = $ctx->loopback->request( 'GET', wc_get_page_permalink( 'cart' ) );
-		return $this->line( 'cart_page', $page['status'], $page['ms'], $page['cause'] );
+		return $this->line( 'cart_page', $page['status'], $page['ms'], $page['cause'], $page['fix'] );
 	}
 
 	/**
@@ -130,14 +130,16 @@ final class Cart implements Step {
 	 * @param string $status Status.
 	 * @param int    $ms     Milliseconds.
 	 * @param string $cause  Cause.
-	 * @return array{key: string, status: string, ms: int, cause: string}
+	 * @param string $fix    What to do about it.
+	 * @return array{key: string, status: string, ms: int, cause: string, fix: string}
 	 */
-	private function line( string $key, string $status, int $ms, string $cause ): array {
+	private function line( string $key, string $status, int $ms, string $cause, string $fix = '' ): array {
 		return array(
 			'key'    => $key,
 			'status' => $status,
 			'ms'     => $ms,
 			'cause'  => $cause,
+			'fix'    => $fix,
 		);
 	}
 }
