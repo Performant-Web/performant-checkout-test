@@ -37,6 +37,61 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'This does not prove your live payment gateway works.', $html );
 	}
 
+	private function render_one_row( array $row ): string {
+		$defaults = array(
+			'started_at' => 1000,
+			'trigger'    => 'manual',
+			'ms'         => 1500,
+			'steps'      => array(),
+		);
+		Store::add_result( $row + $defaults );
+		return $this->render();
+	}
+
+	public function test_table_headers_are_translated() {
+		$filter = function ( $translated, $text, $domain ) {
+			return ( 'Result' === $text && 'performant-checkout-test' === $domain ) ? 'Outcome' : $translated;
+		};
+		add_filter( 'gettext', $filter, 10, 3 );
+		$html = $this->render_one_row( array( 'status' => 'fail' ) );
+		remove_filter( 'gettext', $filter, 10 );
+		$this->assertStringContainsString( '<th>Outcome</th>', $html );
+		$this->assertStringNotContainsString( '<th>Result</th>', $html );
+	}
+
+	public function test_failed_step_renders_in_plain_words() {
+		$html = $this->render_one_row(
+			array(
+				'status' => 'fail',
+				'steps'  => array(
+					array(
+						'key'    => 'shipping_rates',
+						'status' => 'fail',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( '<td>Failed</td>', $html );
+		$this->assertStringContainsString( '<td>Shipping rates</td>', $html );
+		$this->assertStringNotContainsString( 'shipping_rates', $html );
+	}
+
+	public function test_unknown_step_key_renders_escaped_as_stored() {
+		$html = $this->render_one_row(
+			array(
+				'status' => 'fail',
+				'steps'  => array(
+					array(
+						'key'    => '<i>odd</i>',
+						'status' => 'fail',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( '&lt;i&gt;odd&lt;/i&gt;', $html );
+		$this->assertStringNotContainsString( '<i>odd</i>', $html );
+	}
+
 	public function test_30_results_render_in_15_queries_or_fewer() {
 		for ( $t = 1000; $t < 1030; $t++ ) {
 			Store::add_result(

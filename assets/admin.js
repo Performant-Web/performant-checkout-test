@@ -17,9 +17,14 @@
 		errorBox.replaceChildren( notice );
 	}
 
+	// A step added through perfchk_steps has no label here: show its key, as stored.
+	function stepLabel( key ) {
+		return Object.prototype.hasOwnProperty.call( text.steps, key ) ? text.steps[ key ] : key;
+	}
+
 	function poll() {
 		window.wp.apiFetch( { path: '/performant-checkout-test/v1/results' } ).then( function ( data ) {
-			progress.textContent = data.running ? data.running.step : '';
+			progress.textContent = data.running ? stepLabel( data.running.step ) : '';
 		} ).catch( function () {} );
 	}
 

@@ -17,3 +17,4 @@ Performant Checkout Test is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* The Checkout Test screen shows results and steps in plain words, and always starts from the empty state in its tests.
