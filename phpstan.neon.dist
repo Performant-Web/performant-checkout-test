@@ -26,3 +26,8 @@ parameters:
 				- src/Gateway.php
 				- src/Gateway/Method.php
 				- src/Cleanup.php
+		-
+			message: '#Function (WC|wc_get_order) not found#'
+			paths:
+				- src/Steps/Order.php
+				- src/Steps/ThankYou.php
