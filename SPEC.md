@@ -161,7 +161,7 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | Schedule (off, daily, weekly) | option `perfchk_schedule` (autoload off) | off | Yes |
 | Alert on/off, alert address | option `perfchk_alert` (autoload off) | off; address is the site admin email, shown | Yes |
 | Last 30 results | option `perfchk_results` (autoload off; capped at 30, each step one short line) | empty | Yes |
-| Alert state (last alerted step) | option `perfchk_alert_state` | none | Yes |
+| Alert state (open episode's step, last send error) | option `perfchk_alert_state` | none | Yes |
 | Hidden test product ID | option `perfchk_product_id` | created on first run | Yes (product deleted) |
 | Run lock and token | transient `perfchk_lock`, `perfchk_token` | none | Yes |
 | Test order marker | order meta `_perfchk_test`; status `wc-perfchk-test` | none | Orders deleted (own test orders only) |
