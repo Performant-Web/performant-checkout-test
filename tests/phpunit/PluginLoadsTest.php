@@ -36,4 +36,10 @@ class PluginLoadsTest extends WP_UnitTestCase {
 		Plugin::boot();
 		$this->assertSame( 1, did_action( 'perfchk_loaded' ) );
 	}
+
+	public function test_register_components_calls_existing_classes_and_skips_missing_ones() {
+		Fake_Component::$calls = 0;
+		Plugin::register_components( array( Fake_Component::class, 'Performant\\CheckoutTest\\Missing' ) );
+		$this->assertSame( 1, Fake_Component::$calls );
+	}
 }

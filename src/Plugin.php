@@ -13,6 +13,21 @@ namespace Performant\CheckoutTest;
 final class Plugin {
 
 	/**
+	 * Every SPEC §9 class that hooks into WordPress. Each has a static register(); those not built yet are skipped.
+	 */
+	public const COMPONENTS = array(
+		'Gateway',
+		'Product',
+		'MailGuard',
+		'Cleanup',
+		'Schedule',
+		'Alert',
+		'Admin\\Screen',
+		'Admin\\Rest',
+		'Hooks\\ActivityLog',
+	);
+
+	/**
 	 * Whether boot() has run.
 	 *
 	 * @var bool
@@ -28,6 +43,8 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		self::register_components( array_map( static fn( string $name ): string => __NAMESPACE__ . '\\' . $name, self::COMPONENTS ) );
+
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 
@@ -35,6 +52,19 @@ final class Plugin {
 		 * Fires once the plugin has booted.
 		 */
 		do_action( 'perfchk_loaded' );
+	}
+
+	/**
+	 * Call register() on each listed class that exists.
+	 *
+	 * @param string[] $classes Fully qualified class names.
+	 */
+	public static function register_components( array $classes ): void {
+		foreach ( $classes as $class_name ) {
+			if ( class_exists( $class_name ) ) {
+				$class_name::register();
+			}
+		}
 	}
 
 	/**
