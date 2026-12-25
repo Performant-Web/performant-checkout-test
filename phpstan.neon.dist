@@ -10,3 +10,8 @@ parameters:
 		- src
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
+	ignoreErrors:
+		# WooCommerce is a runtime dependency with no stubs here; Product uses its CRUD classes.
+		-
+			message: '#WC_Product_Simple#'
+			path: src/Product.php
