@@ -10,6 +10,7 @@ namespace Performant\CheckoutTest\Tests;
 use Performant\CheckoutTest\Product;
 use Performant\CheckoutTest\Store;
 use Performant\CheckoutTest\Token;
+use WP_Query;
 use WP_UnitTestCase;
 
 /**
@@ -27,6 +28,7 @@ class ProductTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $_SERVER['HTTP_X_PERFCHK_TOKEN'] );
+		set_current_screen( 'front' );
 		Token::revoke();
 		parent::tear_down();
 	}
@@ -67,6 +69,61 @@ class ProductTest extends WP_UnitTestCase {
 		$args = Product::exclude_from_sitemap( array(), 'product' );
 		$this->assertContains( $id, $args['post__not_in'] );
 		$this->assertArrayNotHasKey( 'post__not_in', Product::exclude_from_sitemap( array(), 'post' ) );
+	}
+
+	public function test_register_hooks_the_sitemap_and_query_exclusions() {
+		Product::register();
+
+		$this->assertNotFalse( has_filter( 'wp_sitemaps_posts_query_args', array( Product::class, 'exclude_from_sitemap' ) ) );
+		$this->assertNotFalse( has_action( 'pre_get_posts', array( Product::class, 'exclude_from_queries' ) ) );
+	}
+
+	public function test_a_feed_query_leaves_the_product_out() {
+		$id    = Product::ensure();
+		$query = new WP_Query();
+
+		$query->is_feed = true;
+		Product::exclude_from_queries( $query );
+
+		$this->assertContains( $id, (array) $query->get( 'post__not_in' ) );
+	}
+
+	public function test_the_site_search_leaves_the_product_out() {
+		$id = Product::ensure();
+		$this->go_to( '/?s=checkout' );
+		global $wp_query;
+		$this->assertTrue( $wp_query->is_main_query() && $wp_query->is_search() );
+
+		Product::exclude_from_queries( $wp_query );
+
+		$this->assertContains( $id, (array) $wp_query->get( 'post__not_in' ) );
+	}
+
+	public function test_an_admin_search_still_finds_the_product() {
+		$id = Product::ensure();
+		$this->go_to( '/?s=checkout' );
+		global $wp_query;
+		// The hooks persist between tests, so pre_get_posts has already run on the front-end search: start clean.
+		$wp_query->set( 'post__not_in', array() );
+		set_current_screen( 'edit-product' );
+		$this->assertTrue( is_admin() );
+
+		Product::exclude_from_queries( $wp_query );
+
+		$this->assertNotContains( $id, (array) $wp_query->get( 'post__not_in' ) );
+	}
+
+	public function test_other_queries_are_untouched_and_read_nothing() {
+		Product::ensure();
+		global $wpdb;
+		$query          = new WP_Query();
+		$query->is_feed = false;
+		$before         = $wpdb->num_queries;
+
+		Product::exclude_from_queries( $query );
+
+		$this->assertSame( $before, $wpdb->num_queries );
+		$this->assertEmpty( $query->get( 'post__not_in' ) );
 	}
 
 	public function test_the_product_page_is_404_without_a_token_and_open_with_one() {
