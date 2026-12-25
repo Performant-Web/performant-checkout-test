@@ -25,6 +25,7 @@ final class Plugin {
 		'Admin\\Screen',
 		'Admin\\Rest',
 		'Hooks\\ActivityLog',
+		'Cli',
 	);
 
 	/**

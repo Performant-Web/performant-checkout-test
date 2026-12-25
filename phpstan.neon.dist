@@ -26,6 +26,10 @@ parameters:
 				- src/Gateway.php
 				- src/Gateway/Method.php
 				- src/Cleanup.php
+		# WP-CLI is loaded only under `wp`; there are no stubs here (Cli).
+		-
+			message: '#WP_CLI#'
+			path: src/Cli.php
 		-
 			message: '#Function (WC|wc_get_order) not found#'
 			paths:
