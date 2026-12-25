@@ -58,4 +58,42 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 1034, $data['results'][0]['started_at'] );
 		$this->assertNull( $data['running'] );
 	}
+
+	private function post_settings( string $role, array $params ): \WP_REST_Response {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		$request = new WP_REST_Request( 'POST', '/performant-checkout-test/v1/settings' );
+		$request->set_body_params( $params );
+		return rest_do_request( $request );
+	}
+
+	public function test_settings_with_a_bad_email_is_400_and_saves_nothing() {
+		$params   = array(
+			'schedule'    => 'weekly',
+			'alert_email' => 'not-an-email',
+		);
+		$response = $this->post_settings( 'shop_manager', $params );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfchk_invalid_email', $response->get_data()['code'] );
+		$this->assertSame( 'off', Store::schedule() );
+		$this->assertSame( '', Store::alert()['email'] );
+	}
+
+	public function test_valid_settings_are_saved() {
+		$params   = array(
+			'schedule'      => 'daily',
+			'alert_enabled' => true,
+			'alert_email'   => 'a@example.com',
+		);
+		$response = $this->post_settings( 'shop_manager', $params );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'daily', $response->get_data()['schedule'] );
+		$this->assertSame( 'a@example.com', $response->get_data()['address'] );
+		$this->assertSame( 'daily', Store::schedule() );
+		$this->assertTrue( Store::alert()['enabled'] );
+	}
+
+	public function test_an_editor_cannot_save_settings() {
+		$this->assertSame( 403, $this->post_settings( 'editor', array( 'schedule' => 'daily' ) )->get_status() );
+		$this->assertSame( 'off', Store::schedule() );
+	}
 }

@@ -8,7 +8,10 @@
 namespace Performant\CheckoutTest\Admin;
 
 use Performant\CheckoutTest\Runner;
+use Performant\CheckoutTest\Schedule;
 use Performant\CheckoutTest\Store;
+use WP_Error;
+use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 
@@ -48,6 +51,30 @@ final class Rest {
 				'permission_callback' => array( self::class, 'can_manage' ),
 			)
 		);
+		self::settings_route();
+	}
+
+	/**
+	 * Register POST /settings.
+	 */
+	private static function settings_route(): void {
+		register_rest_route(
+			self::NAMESPACE,
+			'/settings',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'settings' ),
+				'permission_callback' => array( self::class, 'can_manage' ),
+				'args'                => array(
+					'schedule'      => array(
+						'type' => 'string',
+						'enum' => Store::SCHEDULES,
+					),
+					'alert_enabled' => array( 'type' => 'boolean' ),
+					'alert_email'   => array( 'type' => 'string' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -75,6 +102,35 @@ final class Rest {
 				'running' => false === $lock ? null : array( 'step' => (string) $lock ),
 			),
 			200
+		);
+	}
+
+	/**
+	 * Save the settings: the new state, or 400 with the error and nothing saved.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function settings( WP_REST_Request $request ) {
+		$input = array_intersect_key( $request->get_params(), array_flip( array( 'schedule', 'alert_enabled', 'alert_email' ) ) );
+		$saved = Store::save_settings( $input );
+		if ( is_wp_error( $saved ) ) {
+			return new WP_Error( $saved->get_error_code(), $saved->get_error_message(), array( 'status' => 400 ) );
+		}
+		return new WP_REST_Response( self::state(), 200 );
+	}
+
+	/**
+	 * The settings as the screen shows them.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function state(): array {
+		return array(
+			'schedule' => Store::schedule(),
+			'alert'    => Store::alert(),
+			'address'  => Store::alert_address(),
+			'next'     => Schedule::next(),
 		);
 	}
 }

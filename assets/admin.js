@@ -4,6 +4,35 @@
 	if ( ! button ) {
 		return;
 	}
+	const form = document.getElementById( 'perfchk-settings' );
+	if ( form ) {
+		form.addEventListener( 'submit', function ( event ) {
+			event.preventDefault();
+			const box = document.getElementById( 'perfchk-settings-notice' );
+			const say = function ( kind, message ) {
+				const notice = document.createElement( 'div' );
+				notice.className = 'notice notice-' + kind + ' inline';
+				const p = document.createElement( 'p' );
+				p.textContent = message;
+				notice.appendChild( p );
+				box.replaceChildren( notice );
+			};
+			window.wp.apiFetch( {
+				path: '/performant-checkout-test/v1/settings',
+				method: 'POST',
+				data: {
+					schedule: form.elements.schedule.value,
+					alert_enabled: form.elements.alert_enabled.checked,
+					alert_email: form.elements.alert_email.value,
+				},
+			} ).then( function ( data ) {
+				form.elements.alert_email.value = data.address;
+				say( 'success', text.saved );
+			} ).catch( function ( error ) {
+				say( 'error', error && error.message ? error.message : '' );
+			} );
+		} );
+	}
 	const progress = document.getElementById( 'perfchk-progress' );
 	const errorBox = document.getElementById( 'perfchk-error' );
 	let timer = null;
