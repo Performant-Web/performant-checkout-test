@@ -19,11 +19,11 @@ final class Product {
 	public const PRICE = '1.00';
 
 	/**
-	 * Hook the rules that keep the product out of sitemaps, feeds and its own page.
+	 * Hook the rules that keep the product out of sitemaps, feeds, site search and its own page.
 	 */
 	public static function register(): void {
 		add_filter( 'wp_sitemaps_posts_query_args', array( self::class, 'exclude_from_sitemap' ), 10, 2 );
-		add_action( 'pre_get_posts', array( self::class, 'exclude_from_feeds' ) );
+		add_action( 'pre_get_posts', array( self::class, 'exclude_from_queries' ) );
 		add_action( 'template_redirect', array( self::class, 'hide_product_page' ) );
 	}
 
@@ -67,17 +67,20 @@ final class Product {
 	}
 
 	/**
-	 * Keep the product out of feed queries. Checks is_feed() first so other requests read nothing.
+	 * Keep the product out of feeds and the site's own front-end search. Admin searches still find it, so an owner
+	 * can see what the plugin made. Other queries return before reading the stored ID, so they cost nothing.
 	 *
 	 * @param WP_Query $query The query.
 	 */
-	public static function exclude_from_feeds( $query ): void {
-		if ( ! $query->is_feed() ) {
+	public static function exclude_from_queries( $query ): void {
+		$in_feed   = $query->is_feed();
+		$in_search = ! $in_feed && $query->is_main_query() && $query->is_search() && ! is_admin();
+		if ( ! $in_feed && ! $in_search ) {
 			return;
 		}
 		$id = Store::product_id();
 		if ( $id > 0 ) {
-			$query->set( 'post__not_in', array_merge( (array) $query->get( 'post__not_in' ), array( $id ) ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- feeds only, one ID.
+			$query->set( 'post__not_in', array_merge( (array) $query->get( 'post__not_in' ), array( $id ) ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- feeds and search only, one ID.
 		}
 	}
 
