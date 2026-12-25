@@ -1,0 +1,146 @@
+<?php
+/**
+ * Runner tests.
+ *
+ * @package Performant\CheckoutTest
+ */
+
+namespace Performant\CheckoutTest\Tests;
+
+use Performant\CheckoutTest\Runner;
+use Performant\CheckoutTest\Store;
+use Performant\CheckoutTest\Token;
+use WP_UnitTestCase;
+
+/**
+ * Covers the Runner (SPEC §12 F1).
+ */
+class RunnerTest extends WP_UnitTestCase {
+
+	/**
+	 * Times perfchk_run_finished fired.
+	 *
+	 * @var int
+	 */
+	private int $fired = 0;
+
+	public function set_up() {
+		parent::set_up();
+		Fake_Step::$script = array();
+		Fake_Step::$calls  = 0;
+		Fake_Step::$on_run = null;
+		delete_option( Store::RESULTS );
+		delete_transient( Runner::LOCK );
+		$this->fired = 0;
+		add_filter( 'perfchk_steps', array( $this, 'fake_steps' ) );
+		add_action( 'perfchk_run_finished', array( $this, 'count_fired' ) );
+	}
+
+	public function tear_down() {
+		delete_transient( Runner::LOCK );
+		Token::revoke();
+		parent::tear_down();
+	}
+
+	public function fake_steps() {
+		return array( Fake_Step::class, 'Performant\\CheckoutTest\\Steps\\Missing' );
+	}
+
+	public function count_fired() {
+		++$this->fired;
+	}
+
+	private function runner( ?callable $now = null ): Runner {
+		return new Runner( static fn() => true, $now );
+	}
+
+	private function status_of( array $row, string $key ): string {
+		foreach ( $row['steps'] as $line ) {
+			if ( $key === $line['key'] ) {
+				return $line['status'];
+			}
+		}
+		return '';
+	}
+
+	public function test_all_pass_stores_one_row() {
+		$row = $this->runner()->run( 'manual' );
+		$this->assertSame( 'pass', $row['status'] );
+		$this->assertCount( 1, Store::results() );
+		$this->assertSame( 5, $row['steps'][0]['ms'] );
+		$this->assertSame( 5, $row['steps'][1]['ms'] );
+		$this->assertSame( 'not_reached', $this->status_of( $row, 'thank_you' ) );
+	}
+
+	public function test_a_failing_step_stops_the_run() {
+		Fake_Step::$script['cart_page'] = array( 'fail', 'No stock' );
+
+		$row = $this->runner()->run( 'manual' );
+		$this->assertSame( 'fail', $row['status'] );
+		$this->assertSame( 'No stock', $row['cause'] );
+		$this->assertSame( 'not_reached', $this->status_of( $row, 'checkout_page' ) );
+		$this->assertSame( 1, Fake_Step::$calls );
+	}
+
+	public function test_a_blocked_line_stops_the_run_as_blocked() {
+		Fake_Step::$script['cart_page'] = array( 'blocked', 'Firewall' );
+
+		$row = $this->runner()->run( 'manual' );
+		$this->assertSame( 'blocked', $row['status'] );
+		$this->assertSame( 'not_reached', $this->status_of( $row, 'checkout_page' ) );
+	}
+
+	public function test_a_held_lock_skips_without_calling_a_step() {
+		set_transient( Runner::LOCK, 'cart_page', 120 );
+		$row = $this->runner()->run( 'schedule' );
+		$this->assertSame( 'skipped', $row['status'] );
+		$this->assertSame( 'Already running', $row['cause'] );
+		$this->assertSame( 0, Fake_Step::$calls );
+		$this->assertNotFalse( get_transient( Runner::LOCK ), 'The other run keeps its lock.' );
+	}
+
+	public function test_without_woocommerce_the_run_is_skipped() {
+		$row = ( new Runner( static fn() => false ) )->run( 'manual' );
+		$this->assertSame( 'skipped', $row['status'] );
+		$this->assertSame( 'WooCommerce is not active', $row['cause'] );
+		$this->assertSame( 0, Fake_Step::$calls );
+	}
+
+	public function test_lock_and_token_are_gone_and_the_action_fired_once() {
+		$this->runner()->run( 'manual' );
+		$this->assertFalse( get_transient( Runner::LOCK ) );
+		$this->assertFalse( get_transient( Token::TRANSIENT ) );
+		$this->assertSame( 1, $this->fired );
+	}
+
+	public function test_a_throwing_step_fails_the_line_and_cleans_up() {
+		Fake_Step::$on_run = static function () {
+			throw new \RuntimeException( 'Boom' );
+		};
+
+		$row = $this->runner()->run( 'manual' );
+		$this->assertSame( 'fail', $row['status'] );
+		$this->assertSame( 'Boom', $row['cause'] );
+		$this->assertSame( 'fail', $this->status_of( $row, 'add_to_cart' ) );
+		$this->assertFalse( get_transient( Runner::LOCK ) );
+		$this->assertFalse( get_transient( Token::TRANSIENT ) );
+		$this->assertSame( 1, $this->fired );
+	}
+
+	public function test_a_run_over_60_seconds_fails_with_the_limit_cause() {
+		$clock = 1000.0;
+
+		Fake_Step::$on_run = static function () use ( &$clock ) {
+			$clock += 61;
+		};
+
+		$now = static function () use ( &$clock ) {
+			return $clock;
+		};
+
+		$row = $this->runner( $now )->run( 'manual' );
+		$this->assertSame( 'fail', $row['status'] );
+		$this->assertSame( 'The run took longer than 60 s', $row['cause'] );
+		$this->assertSame( 'not_reached', $this->status_of( $row, 'checkout_page' ) );
+	}
+}
