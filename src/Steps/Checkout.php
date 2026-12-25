@@ -25,7 +25,7 @@ final class Checkout implements Step {
 	 * Run the step.
 	 *
 	 * @param Context $ctx Run state.
-	 * @return array<int, array{key: string, status: string, ms: int, cause: string}>
+	 * @return array<int, array{key: string, status: string, ms: int, cause: string, fix: string}>
 	 */
 	public function run( Context $ctx ): array {
 		if ( wc_get_page_id( 'checkout' ) < 1 ) {
@@ -33,7 +33,7 @@ final class Checkout implements Step {
 		}
 		$page = $ctx->loopback->request( 'GET', wc_get_page_permalink( 'checkout' ) );
 		if ( 'pass' !== $page['status'] ) {
-			return array( $this->line( $page['status'], $page['ms'], $page['cause'] ) );
+			return array( $this->line( $page['status'], $page['ms'], $page['cause'], $page['fix'] ) );
 		}
 		$body = $page['body'];
 		if ( false !== strpos( $body, 'woocommerce-process-checkout-nonce' ) ) {
@@ -62,14 +62,16 @@ final class Checkout implements Step {
 	 * @param string $status Status.
 	 * @param int    $ms     Milliseconds.
 	 * @param string $cause  Cause.
-	 * @return array{key: string, status: string, ms: int, cause: string}
+	 * @param string $fix    What to do about it.
+	 * @return array{key: string, status: string, ms: int, cause: string, fix: string}
 	 */
-	private function line( string $status, int $ms, string $cause ): array {
+	private function line( string $status, int $ms, string $cause, string $fix = '' ): array {
 		return array(
 			'key'    => 'checkout_page',
 			'status' => $status,
 			'ms'     => $ms,
 			'cause'  => $cause,
+			'fix'    => $fix,
 		);
 	}
 }

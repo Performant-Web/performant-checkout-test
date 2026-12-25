@@ -18,7 +18,7 @@ class Fake_Step implements Step {
 	/**
 	 * Status and cause by key; a key not set passes.
 	 *
-	 * @var array<string, array{0: string, 1: string}>
+	 * @var array<string, array{0: string, 1: string, 2?: string}>
 	 */
 	public static array $script = array();
 
@@ -47,12 +47,13 @@ class Fake_Step implements Step {
 		}
 		$lines = array();
 		foreach ( $this->keys() as $key ) {
-			list( $status, $cause ) = self::$script[ $key ] ?? array( 'pass', '' );
-			$lines[]                = array(
+			list( $status, $cause, $fix ) = ( self::$script[ $key ] ?? array( 'pass', '' ) ) + array( 2 => '' );
+			$lines[]                      = array(
 				'key'    => $key,
 				'status' => $status,
 				'ms'     => 5,
 				'cause'  => $cause,
+				'fix'    => $fix,
 			);
 			if ( 'pass' !== $status ) {
 				break;

@@ -89,6 +89,8 @@ final class Screen {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Checkout Test', 'performant-checkout-test' ) . '</h1>';
 		echo '<p>' . esc_html__( 'This does not prove your live payment gateway works.', 'performant-checkout-test' ) . '</p>';
 		self::notice();
+		self::status_header( $results[0] ?? array() );
+		self::alert_error_notice();
 		self::settings_form();
 		echo '<div id="perfchk-error"></div>';
 		echo '<p><button type="button" class="button button-primary" id="perfchk-run">' . esc_html__( 'Run now', 'performant-checkout-test' ) . '</button> ';
@@ -135,6 +137,68 @@ final class Screen {
 		);
 		$class    = 'saved' === $code ? 'notice-success' : 'notice-error';
 		echo '<div class="notice ' . esc_attr( $class ) . ' inline"><p>' . esc_html( $messages[ $code ] ?? $code ) . '</p></div>';
+	}
+
+	/**
+	 * The status header: the last result in green, amber or red, with cause, fix and Learn more.
+	 *
+	 * @param array<string, mixed> $row The last result row, or empty.
+	 */
+	private static function status_header( array $row ): void {
+		$status = (string) ( $row['status'] ?? '' );
+		if ( '' === $status ) {
+			return;
+		}
+		$date = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) ( $row['started_at'] ?? 0 ) );
+		if ( 'pass' === $status ) {
+			/* translators: %s: date and time. */
+			$text = sprintf( __( 'The last test passed on %s. Every step worked.', 'performant-checkout-test' ), $date );
+			echo '<div class="notice notice-success inline"><p>' . esc_html( $text ) . '</p></div>';
+			return;
+		}
+		$key   = '';
+		$fix   = (string) ( $row['fix'] ?? '' );
+		$cause = (string) ( $row['cause'] ?? '' );
+		foreach ( (array) ( $row['steps'] ?? array() ) as $line ) {
+			if ( is_array( $line ) && ! in_array( $line['status'] ?? '', array( 'pass', 'not_reached' ), true ) ) {
+				$key = (string) ( $line['key'] ?? '' );
+				break;
+			}
+		}
+		if ( '' === $fix && in_array( $status, array( 'fail', 'blocked' ), true ) ) {
+			$fix = __( 'Check what changed on the site since the last test that passed (plugin or theme updates, shipping or payment settings), then click Run now.', 'performant-checkout-test' );
+		}
+		if ( 'fail' === $status ) {
+			/* translators: 1: step name, 2: cause. */
+			$text = sprintf( __( 'The last test failed at %1$s: %2$s', 'performant-checkout-test' ), self::step_label( $key ), $cause );
+		} elseif ( 'blocked' === $status ) {
+			/* translators: 1: step name, 2: cause. */
+			$text = sprintf( __( 'The last test was blocked at %1$s: %2$s', 'performant-checkout-test' ), self::step_label( $key ), $cause );
+		} else {
+			/* translators: %s: cause. */
+			$text = sprintf( __( 'The last test was skipped: %s', 'performant-checkout-test' ), $cause );
+		}
+		$class = 'fail' === $status ? 'notice-error' : 'notice-warning';
+		echo '<div class="notice ' . esc_attr( $class ) . ' inline"><p>' . esc_html( $text ) . '</p>';
+		if ( '' !== $fix ) {
+			echo '<p>' . esc_html( __( 'Fix:', 'performant-checkout-test' ) . ' ' . $fix ) . '</p>';
+		}
+		$url = 'https://performantweb.com/guides/checkout-test/' . ( '' !== $key ? '#' . rawurlencode( $key ) : '' );
+		echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Learn more', 'performant-checkout-test' ) . '</a></p></div>';
+	}
+
+	/**
+	 * A notice when the last alert email could not be sent (F5).
+	 */
+	private static function alert_error_notice(): void {
+		$error = Store::alert_state()['error'];
+		if ( null === $error ) {
+			return;
+		}
+		/* translators: 1: date and time, 2: error message. */
+		$text = sprintf( __( 'The alert email could not be sent on %1$s: %2$s.', 'performant-checkout-test' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $error['at'] ), rtrim( $error['message'], '.' ) );
+		$fix  = __( 'Fix: check that the site can send email (your host\'s mail settings or a mail plugin).', 'performant-checkout-test' );
+		echo '<div class="notice notice-error inline"><p>' . esc_html( $text . ' ' . $fix ) . '</p></div>';
 	}
 
 	/**

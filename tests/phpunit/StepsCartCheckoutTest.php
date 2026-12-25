@@ -139,6 +139,21 @@ class StepsCartCheckoutTest extends WP_UnitTestCase {
 		$this->assertSame( 'blocked', $lines[0]['status'] );
 	}
 
+	public function test_blocked_answer_carries_its_fix() {
+		$this->routes[ wc_get_page_permalink( 'checkout' ) ] = $this->answer( 403, 'challenge' );
+		$lines = ( new Checkout() )->run( $this->ctx() );
+		$this->assertSame( 'blocked', $lines[0]['status'] );
+		$this->assertNotSame( '', $lines[0]['fix'] );
+	}
+
+	public function test_cart_blocked_answer_carries_its_fix() {
+		$this->happy_cart();
+		$this->routes['wc/store/v1/cart'] = $this->answer( 403, 'challenge' );
+		$lines                            = ( new Cart() )->run( $this->ctx() );
+		$this->assertSame( 'blocked', $lines[0]['status'] );
+		$this->assertNotSame( '', $lines[0]['fix'] );
+	}
+
 	public function test_checkout_sent_back_to_cart() {
 		$this->routes[ wc_get_page_permalink( 'checkout' ) ] = $this->answer( 200, '<div class="wp-block-woocommerce-cart">' );
 		$lines = ( new Checkout() )->run( $this->ctx() );

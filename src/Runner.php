@@ -175,7 +175,7 @@ final class Runner {
 	private function complete( array $lines ): array {
 		$by_key = array();
 		foreach ( $lines as $line ) {
-			$by_key[ $line['key'] ] = $line;
+			$by_key[ $line['key'] ] = $line + array( 'fix' => '' );
 		}
 		$out = array();
 		foreach ( self::KEYS as $key ) {
@@ -192,7 +192,7 @@ final class Runner {
 	 * @param string $status Status.
 	 * @param int    $ms     Time in ms.
 	 * @param string $cause  Cause.
-	 * @return array{key: string, status: string, ms: int, cause: string}
+	 * @return array{key: string, status: string, ms: int, cause: string, fix: string}
 	 */
 	private function line( string $key, string $status, int $ms, string $cause ): array {
 		return array(
@@ -200,7 +200,22 @@ final class Runner {
 			'status' => $status,
 			'ms'     => $ms,
 			'cause'  => $cause,
+			'fix'    => '',
 		);
+	}
+
+	/**
+	 * The fix of the first line that is not pass or not_reached ('' when none).
+	 *
+	 * @param array<int, array<string, mixed>> $steps Lines.
+	 */
+	private function first_fix( array $steps ): string {
+		foreach ( $steps as $line ) {
+			if ( ! in_array( $line['status'], array( 'pass', 'not_reached' ), true ) ) {
+				return (string) ( $line['fix'] ?? '' );
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -219,6 +234,7 @@ final class Runner {
 			'trigger'    => $trigger,
 			'status'     => $status,
 			'cause'      => $cause,
+			'fix'        => $this->first_fix( $steps ),
 			'ms'         => array_sum( array_column( $steps, 'ms' ) ),
 			'steps'      => $steps,
 		);
