@@ -8,7 +8,7 @@
 namespace Performant\CheckoutTest;
 
 /**
- * Deactivation stops the schedule and clears the run's transients; stored data stays (SPEC §14).
+ * Deactivation stops the schedule and the sweeper, clears the run's transients; stored data stays (SPEC §14).
  * Activation does nothing: nothing runs and nothing is created until the first run.
  */
 final class Lifecycle {
@@ -25,10 +25,11 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Stop the scheduled event and clear the run lock and token.
+	 * Stop the scheduled events and clear the run lock and token.
 	 */
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( self::RUN_HOOK );
+		wp_clear_scheduled_hook( Cleanup::SWEEP_HOOK );
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
 			as_unschedule_all_actions( self::RUN_HOOK );
 		}
