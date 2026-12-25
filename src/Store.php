@@ -1,0 +1,169 @@
+<?php
+/**
+ * The plugin's stored data (SPEC §9).
+ *
+ * @package Performant\CheckoutTest
+ */
+
+namespace Performant\CheckoutTest;
+
+use WP_Error;
+
+/**
+ * Reads and writes the options. Every option is stored with autoload off, and a missing or corrupt
+ * value reads as its default.
+ */
+final class Store {
+
+	public const SCHEDULE    = 'perfchk_schedule';
+	public const ALERT       = 'perfchk_alert';
+	public const RESULTS     = 'perfchk_results';
+	public const ALERT_STATE = 'perfchk_alert_state';
+	public const PRODUCT_ID  = 'perfchk_product_id';
+
+	public const SCHEDULES   = array( 'off', 'daily', 'weekly' );
+	public const MAX_RESULTS = 30;
+
+	/**
+	 * The schedule: off, daily or weekly.
+	 */
+	public static function schedule(): string {
+		$value = get_option( self::SCHEDULE, 'off' );
+		return is_string( $value ) && in_array( $value, self::SCHEDULES, true ) ? $value : 'off';
+	}
+
+	/**
+	 * The alert settings.
+	 *
+	 * @return array{enabled: bool, email: string}
+	 */
+	public static function alert(): array {
+		$value = get_option( self::ALERT, array() );
+		$value = is_array( $value ) ? $value : array();
+		return array(
+			'enabled' => ! empty( $value['enabled'] ),
+			'email'   => isset( $value['email'] ) && is_string( $value['email'] ) ? $value['email'] : '',
+		);
+	}
+
+	/**
+	 * The address an alert goes to: the saved one, else the site admin email.
+	 */
+	public static function alert_address(): string {
+		$email = self::alert()['email'];
+		return '' !== $email ? $email : (string) get_option( 'admin_email', '' );
+	}
+
+	/**
+	 * The step the last alert was sent for, or null.
+	 *
+	 * @return array{step: string|null}
+	 */
+	public static function alert_state(): array {
+		$value = get_option( self::ALERT_STATE, array() );
+		$step  = is_array( $value ) && isset( $value['step'] ) && is_string( $value['step'] ) ? $value['step'] : null;
+		return array( 'step' => $step );
+	}
+
+	/**
+	 * Remember the step an alert was sent for (null clears it).
+	 *
+	 * @param string|null $step Step key.
+	 */
+	public static function set_alert_state( ?string $step ): void {
+		self::write( self::ALERT_STATE, array( 'step' => $step ) );
+	}
+
+	/**
+	 * The hidden test product's ID, 0 when none.
+	 */
+	public static function product_id(): int {
+		return max( 0, (int) get_option( self::PRODUCT_ID, 0 ) );
+	}
+
+	/**
+	 * Remember the hidden test product.
+	 *
+	 * @param int $id Product ID.
+	 */
+	public static function set_product_id( int $id ): void {
+		self::write( self::PRODUCT_ID, $id );
+	}
+
+	/**
+	 * Stored results, newest first by started_at.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function results(): array {
+		$value = get_option( self::RESULTS, array() );
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+		$rows = array_values( array_filter( $value, 'is_array' ) );
+		usort(
+			$rows,
+			static fn( array $a, array $b ): int => (int) ( $b['started_at'] ?? 0 ) <=> (int) ( $a['started_at'] ?? 0 )
+		);
+		return $rows;
+	}
+
+	/**
+	 * Add a result row (SPEC §9 shape; never tokens, cookies or response bodies) and keep the newest 30.
+	 *
+	 * @param array<string, mixed> $result Result row.
+	 */
+	public static function add_result( array $result ): void {
+		$rows = self::results();
+		array_unshift( $rows, $result );
+		usort(
+			$rows,
+			static fn( array $a, array $b ): int => (int) ( $b['started_at'] ?? 0 ) <=> (int) ( $a['started_at'] ?? 0 )
+		);
+		self::write( self::RESULTS, array_slice( $rows, 0, self::MAX_RESULTS ) );
+	}
+
+	/**
+	 * Validate and save the settings (F7). On any error nothing is saved.
+	 *
+	 * @param array<string, mixed> $input Keys: schedule, alert_enabled, alert_email.
+	 * @return true|WP_Error
+	 */
+	public static function save_settings( array $input ) {
+		$schedule = isset( $input['schedule'] ) ? sanitize_key( (string) $input['schedule'] ) : self::schedule();
+		if ( ! in_array( $schedule, self::SCHEDULES, true ) ) {
+			return new WP_Error( 'perfchk_invalid_schedule', 'Choose off, daily or weekly.' );
+		}
+
+		$raw_email = isset( $input['alert_email'] ) ? trim( (string) $input['alert_email'] ) : self::alert()['email'];
+		if ( '' !== $raw_email && ! is_email( $raw_email ) ) {
+			return new WP_Error( 'perfchk_invalid_email', __( 'Enter a valid email address.', 'performant-checkout-test' ) );
+		}
+
+		$enabled = array_key_exists( 'alert_enabled', $input ) ? (bool) $input['alert_enabled'] : self::alert()['enabled'];
+
+		self::write( self::SCHEDULE, $schedule );
+		self::write(
+			self::ALERT,
+			array(
+				'enabled' => $enabled,
+				'email'   => sanitize_email( $raw_email ),
+			)
+		);
+		return true;
+	}
+
+	/**
+	 * Write an option with autoload off.
+	 *
+	 * @param string $name  Option name.
+	 * @param mixed  $value Value.
+	 */
+	private static function write( string $name, $value ): void {
+		if ( false === get_option( $name ) ) {
+			add_option( $name, $value, '', false );
+			return;
+		}
+		update_option( $name, $value, false );
+	}
+}

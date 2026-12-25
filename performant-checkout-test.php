@@ -37,5 +37,6 @@ if ( ! Performant\CheckoutTest\Requirements::are_met( PHP_VERSION, get_bloginfo(
 
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\CheckoutTest\Autoloader::register( __DIR__ . '/src' );
+Performant\CheckoutTest\Lifecycle::register( __FILE__ );
 
 add_action( 'plugins_loaded', array( Performant\CheckoutTest\Plugin::class, 'boot' ) );

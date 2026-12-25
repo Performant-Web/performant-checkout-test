@@ -1,0 +1,75 @@
+<?php
+/**
+ * Store tests.
+ *
+ * @package Performant\CheckoutTest
+ */
+
+namespace Performant\CheckoutTest\Tests;
+
+use Performant\CheckoutTest\Store;
+use WP_UnitTestCase;
+
+/**
+ * Covers the stored data.
+ */
+class StoreTest extends WP_UnitTestCase {
+
+	private function row( int $started_at ): array {
+		return array(
+			'started_at' => $started_at,
+			'trigger'    => 'manual',
+			'status'     => 'pass',
+			'cause'      => '',
+			'fix'        => '',
+			'ms'         => 10,
+			'steps'      => array(),
+		);
+	}
+
+	public function test_31_results_keep_the_30_newest_first() {
+		// Added out of order on purpose.
+		foreach ( array_merge( range( 1000, 1015 ), range( 1030, 1016 ) ) as $t ) {
+			Store::add_result( $this->row( $t ) );
+		}
+		$results = Store::results();
+		$this->assertCount( 30, $results );
+		$this->assertSame( 1030, $results[0]['started_at'] );
+		$this->assertSame( 1001, $results[29]['started_at'] );
+	}
+
+	public function test_every_option_is_stored_with_autoload_off() {
+		Store::add_result( $this->row( 1 ) );
+		Store::set_alert_state( 'cart' );
+		Store::set_product_id( 12 );
+		Store::save_settings(
+			array(
+				'schedule'      => 'daily',
+				'alert_enabled' => true,
+				'alert_email'   => 'a@example.com',
+			)
+		);
+		global $wpdb;
+		foreach ( array( Store::SCHEDULE, Store::ALERT, Store::RESULTS, Store::ALERT_STATE, Store::PRODUCT_ID ) as $name ) {
+			$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$this->assertContains( $autoload, array( 'off', 'no', 'auto-off' ), $name );
+		}
+	}
+
+	public function test_corrupt_options_read_as_defaults() {
+		foreach ( array( Store::SCHEDULE, Store::ALERT, Store::RESULTS, Store::ALERT_STATE, Store::PRODUCT_ID ) as $name ) {
+			update_option( $name, 'garbage', false );
+		}
+		$this->assertSame( 'off', Store::schedule() );
+		$this->assertSame(
+			array(
+				'enabled' => false,
+				'email'   => '',
+			),
+			Store::alert()
+		);
+		$this->assertSame( array(), Store::results() );
+		$this->assertSame( array( 'step' => null ), Store::alert_state() );
+		$this->assertSame( 0, Store::product_id() );
+	}
+}
