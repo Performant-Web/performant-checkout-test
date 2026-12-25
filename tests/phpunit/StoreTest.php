@@ -69,7 +69,30 @@ class StoreTest extends WP_UnitTestCase {
 			Store::alert()
 		);
 		$this->assertSame( array(), Store::results() );
-		$this->assertSame( array( 'step' => null ), Store::alert_state() );
+		$this->assertSame(
+			array(
+				'step'  => null,
+				'error' => null,
+			),
+			Store::alert_state()
+		);
 		$this->assertSame( 0, Store::product_id() );
+	}
+
+	public function test_alert_state_keeps_a_send_error_capped_at_255_characters() {
+		Store::set_alert_state( 'cart_page', str_repeat( 'x', 300 ) );
+		$state = Store::alert_state();
+		$this->assertSame( 'cart_page', $state['step'] );
+		$this->assertSame( 255, strlen( $state['error']['message'] ) );
+		$this->assertEqualsWithDelta( time(), $state['error']['at'], 5 );
+
+		Store::set_alert_state( null );
+		$this->assertSame(
+			array(
+				'step'  => null,
+				'error' => null,
+			),
+			Store::alert_state()
+		);
 	}
 }

@@ -55,23 +55,44 @@ final class Store {
 	}
 
 	/**
-	 * The step the last alert was sent for, or null.
+	 * The step of the open failure episode (null when none) and the last alert's send error (null when it sent).
 	 *
-	 * @return array{step: string|null}
+	 * @return array{step: string|null, error: array{at: int, message: string}|null}
 	 */
 	public static function alert_state(): array {
 		$value = get_option( self::ALERT_STATE, array() );
-		$step  = is_array( $value ) && isset( $value['step'] ) && is_string( $value['step'] ) ? $value['step'] : null;
-		return array( 'step' => $step );
+		$value = is_array( $value ) ? $value : array();
+		$step  = isset( $value['step'] ) && is_string( $value['step'] ) ? $value['step'] : null;
+		$error = null;
+		if ( isset( $value['error'] ) && is_array( $value['error'] ) && isset( $value['error']['message'] ) ) {
+			$error = array(
+				'at'      => (int) ( $value['error']['at'] ?? 0 ),
+				'message' => (string) $value['error']['message'],
+			);
+		}
+		return array(
+			'step'  => $step,
+			'error' => $error,
+		);
 	}
 
 	/**
-	 * Remember the step an alert was sent for (null clears it).
+	 * Remember the episode's step (null closes it) and the send error (null when the mail went out).
 	 *
-	 * @param string|null $step Step key.
+	 * @param string|null $step  Step key.
+	 * @param string|null $error Why the mail could not be sent; cut to 255 characters.
 	 */
-	public static function set_alert_state( ?string $step ): void {
-		self::write( self::ALERT_STATE, array( 'step' => $step ) );
+	public static function set_alert_state( ?string $step, ?string $error = null ): void {
+		self::write(
+			self::ALERT_STATE,
+			array(
+				'step'  => $step,
+				'error' => null === $error ? null : array(
+					'at'      => time(),
+					'message' => mb_substr( $error, 0, 255 ),
+				),
+			)
+		);
 	}
 
 	/**
