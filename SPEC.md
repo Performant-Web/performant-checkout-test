@@ -153,6 +153,7 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | 15 | `Store` | Result rows (last 30), settings | none |
 | 16 | `Admin\Screen` | Status header, "Run now", results, settings | Store, Runner |
 | 17 | `Hooks\ActivityLog` | Optional: records a run to Performant Activity Log when active | Store |
+| 18 | `Cli` | WP-CLI commands to run the test and list results (`wp checkout-test run`, `results`); exit 1 on fail or blocked | Runner, Store |
 
 **Data:**
 
@@ -185,6 +186,7 @@ No custom table.
 | `src/Alert` | F5 | administrator |
 | `src/Store`, `src/Admin/Screen` | F6, F7 | administrator, shop_manager, editor (denied) |
 | `src/Hooks/ActivityLog` | F1 | administrator |
+| `src/Cli` | F1 | administrator (shell access) |
 
 **Order numbers:** the test order is created outside any order-number sequence: it uses the `wc-perfchk-test` status and the plugin sets a flag the order-number plugins can read (`perfchk_is_test_order`). It does not get a reserved ID range: WooCommerce's own ID advances by one per run (§8 F3, §15 item 3).
 
