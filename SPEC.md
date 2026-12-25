@@ -113,7 +113,7 @@ v0.1 is the smallest useful version, all free.
 3. **F3 No side effects on success:** the run ends clean.
    - [ ] Given a successful run, then no real product's stock changed, no payment request left the site, no mail was sent for the order, and the test order no longer exists.
    - [ ] Given the run is cut off (timeout, fatal error), then the order, if any, is deleted by the sweeper within a day and meanwhile is absent from WooCommerce Analytics and the Orders list.
-   - [ ] Given a run, then the order-number counter of a sequential-numbers plugin, and WooCommerce's own order ID gap, are unchanged beyond what WooCommerce itself uses (§15 item 3).
+   - [ ] Given a run, then a sequential-numbers plugin's counter is unchanged (`OrderNumberTest`), and WooCommerce's own order ID advances by one per run. That gap is documented: the readme FAQ line is added at release, not in feature PRs (§15 item 3).
 4. **F4 The test gateway:** only a run can use it.
    - [ ] Given no run is active, then `performant_test` is not in the available payment gateways, on the front end, in the Store API and in REST.
    - [ ] Given a request without the one-time token, then it cannot select the gateway even while a run is active. The token expires after one run or 5 minutes.
@@ -186,7 +186,7 @@ No custom table.
 | `src/Store`, `src/Admin/Screen` | F6, F7 | administrator, shop_manager, editor (denied) |
 | `src/Hooks/ActivityLog` | F1 | administrator |
 
-**Order numbers:** the test order is created with a reserved ID range outside any sequence: it uses the `wc-perfchk-test` status and the plugin sets a flag the order-number plugins can read (`perfchk_is_test_order`). Whether WooCommerce's own ID counter advances is §15 item 3.
+**Order numbers:** the test order is created outside any order-number sequence: it uses the `wc-perfchk-test` status and the plugin sets a flag the order-number plugins can read (`perfchk_is_test_order`). It does not get a reserved ID range: WooCommerce's own ID advances by one per run (§8 F3, §15 item 3).
 
 ## 10. Performance budget
 
@@ -244,7 +244,7 @@ Edge cases to test: no shipping zone; store with only digital products; checkout
 
 1. Do CheckView and ShopMonitor.io run tests on their own servers, and what does their free tier allow? Their readmes were not read in full. Resolved by: planner or reader, before the parity table is final.
 2. How many popular order-status hooks (fulfilment, CRM) fire on a test order, and does the `perfchk_skip_hook` filter plus the private status avoid them? Resolved by: the developer, with a test of three popular plugins.
-3. Can the order be created without advancing WooCommerce's own order ID counter or an order-number plugin's counter? If not, F3's third criterion becomes "the gap is documented". Resolved by: the developer.
+3. Can the order be created without advancing WooCommerce's own order ID counter or an order-number plugin's counter? Resolved by: the developer (issue #31), WooCommerce 11.4.1. Not WooCommerce's own counter: `WC_Order_Data_Store_CPT::create()` and `OrdersTableDataStore::create()` save the order and then fire `woocommerce_new_order` with the new ID, so a test order takes one ID. An order-number plugin's counter is unchanged, proven by `OrderNumberTest`. So F3's third criterion is "the gap is documented" (one ID per run) and the readme FAQ line is added at release.
 4. Is Action Scheduler reliable enough on low-traffic stores for a daily run? Resolved by: the developer, using C5's fallback to WP-Cron.
 
 ## 16. Sources
