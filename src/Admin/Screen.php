@@ -7,6 +7,7 @@
 
 namespace Performant\CheckoutTest\Admin;
 
+use Performant\CheckoutTest\Schedule;
 use Performant\CheckoutTest\Store;
 
 /**
@@ -30,6 +31,7 @@ final class Screen {
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+		add_action( 'admin_post_perfchk_save_settings', array( self::class, 'save_post' ) );
 	}
 
 	/**
@@ -70,6 +72,8 @@ final class Screen {
 				'runNow'  => __( 'Run now', 'performant-checkout-test' ),
 				'failed'  => __( 'The test could not be run:', 'performant-checkout-test' ),
 				'steps'   => self::step_labels(),
+				'saved'   => __( 'Settings saved.', 'performant-checkout-test' ),
+				'saveNow' => __( 'Save settings', 'performant-checkout-test' ),
 			)
 		);
 	}
@@ -84,12 +88,90 @@ final class Screen {
 		$results = array_slice( Store::results(), 0, Store::MAX_RESULTS );
 		echo '<div class="wrap"><h1>' . esc_html__( 'Checkout Test', 'performant-checkout-test' ) . '</h1>';
 		echo '<p>' . esc_html__( 'This does not prove your live payment gateway works.', 'performant-checkout-test' ) . '</p>';
+		self::notice();
+		self::settings_form();
 		echo '<div id="perfchk-error"></div>';
 		echo '<p><button type="button" class="button button-primary" id="perfchk-run">' . esc_html__( 'Run now', 'performant-checkout-test' ) . '</button> ';
 		echo '<span id="perfchk-progress" aria-live="polite"></span></p>';
 		echo '<p id="perfchk-empty"' . ( $results ? ' hidden' : '' ) . '>' . esc_html__( 'No test has run yet.', 'performant-checkout-test' ) . '</p>';
 		self::table( $results );
 		echo '</div>';
+	}
+
+	/**
+	 * Handle the form without JS: save, then back to the screen with a notice code.
+	 */
+	public static function save_post(): void {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'performant-checkout-test' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perfchk_settings' );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked above.
+		$input = array(
+			'schedule'      => isset( $_POST['schedule'] ) ? sanitize_key( wp_unslash( $_POST['schedule'] ) ) : 'off',
+			'alert_enabled' => ! empty( $_POST['alert_enabled'] ),
+			'alert_email'   => isset( $_POST['alert_email'] ) ? sanitize_text_field( wp_unslash( $_POST['alert_email'] ) ) : '',
+		);
+		// phpcs:enable
+		$saved = Store::save_settings( $input );
+		$code  = is_wp_error( $saved ) ? $saved->get_error_code() : 'saved';
+		wp_safe_redirect( add_query_arg( 'perfchk_notice', $code, admin_url( 'admin.php?page=' . self::SLUG ) ) );
+		exit;
+	}
+
+	/**
+	 * The notice after a no-JS save (our screen only).
+	 */
+	private static function notice(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- shows a message only.
+		$code = isset( $_GET['perfchk_notice'] ) ? sanitize_key( wp_unslash( $_GET['perfchk_notice'] ) ) : '';
+		if ( '' === $code ) {
+			return;
+		}
+		$messages = array(
+			'saved'                    => __( 'Settings saved.', 'performant-checkout-test' ),
+			'perfchk_invalid_email'    => __( 'Enter a valid email address.', 'performant-checkout-test' ),
+			'perfchk_invalid_schedule' => __( 'Choose off, daily or weekly.', 'performant-checkout-test' ),
+		);
+		$class    = 'saved' === $code ? 'notice-success' : 'notice-error';
+		echo '<div class="notice ' . esc_attr( $class ) . ' inline"><p>' . esc_html( $messages[ $code ] ?? $code ) . '</p></div>';
+	}
+
+	/**
+	 * The settings form (F7): schedule, alert switch and address.
+	 */
+	private static function settings_form(): void {
+		$schedule = Store::schedule();
+		$next     = class_exists( Schedule::class ) && 'off' !== $schedule ? Schedule::next() : null;
+		$options  = array(
+			'off'    => __( 'Off', 'performant-checkout-test' ),
+			'daily'  => __( 'Daily', 'performant-checkout-test' ),
+			'weekly' => __( 'Weekly', 'performant-checkout-test' ),
+		);
+		echo '<div id="perfchk-settings-notice"></div>';
+		echo '<form method="post" id="perfchk-settings" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="perfchk_save_settings">';
+		wp_nonce_field( 'perfchk_settings' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row"><label for="perfchk-schedule">' . esc_html__( 'Run the test automatically', 'performant-checkout-test' ) . '</label></th><td>';
+		echo '<select name="schedule" id="perfchk-schedule">';
+		foreach ( $options as $value => $label ) {
+			echo '<option value="' . esc_attr( $value ) . '"' . selected( $schedule, $value, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select>';
+		if ( null !== $next ) {
+			/* translators: %s: date and time in the site's timezone. */
+			echo '<p class="description" id="perfchk-next">' . esc_html( sprintf( __( 'Next test: %s', 'performant-checkout-test' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next ) ) ) . '</p>';
+		}
+		echo '</td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Email me when a step fails', 'performant-checkout-test' ) . '</th><td>';
+		echo '<label><input type="checkbox" name="alert_enabled" value="1" id="perfchk-alert"' . checked( Store::alert()['enabled'], true, false ) . '> ' . esc_html__( 'Email me when a step fails', 'performant-checkout-test' ) . '</label><br>';
+		echo '<label for="perfchk-email" class="screen-reader-text">' . esc_html__( 'Email address', 'performant-checkout-test' ) . '</label>';
+		echo '<input type="email" name="alert_email" id="perfchk-email" class="regular-text" value="' . esc_attr( Store::alert_address() ) . '">';
+		echo '<p class="description">' . esc_html__( 'One email when a step fails and one when it works again.', 'performant-checkout-test' ) . '</p>';
+		echo '</td></tr></tbody></table>';
+		echo '<p class="submit"><button type="submit" class="button button-secondary" id="perfchk-save">' . esc_html__( 'Save settings', 'performant-checkout-test' ) . '</button></p>';
+		echo '</form>';
 	}
 
 	/**

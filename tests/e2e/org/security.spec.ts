@@ -1,4 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { request } from '@playwright/test';
+import { wpCli } from '../utils/debug-log';
 import { securityProbe } from '../utils/debug-log';
 import { setPluginStatus } from '../utils/main-flow';
 
@@ -8,9 +10,18 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [];
+const REST: string[] = [
+	'/performant-checkout-test/v1',
+	'/performant-checkout-test/v1/run',
+	'/performant-checkout-test/v1/results',
+	'/performant-checkout-test/v1/settings',
+];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [];
+const ADMIN_POST: string[] = [ 'admin_post_perfchk_save_settings' ];
+
+function wpOption( name: string ): string {
+	return wpCli( `option get ${ name }` ).trim();
+}
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
@@ -29,5 +40,29 @@ test.describe( 'Org pain suite: our entry points', () => {
 		expect( found.rest, 'REST routes of ours (add them to this spec)' ).toEqual( REST );
 		expect( found.ajax, 'admin-ajax actions of ours (add them to this spec)' ).toEqual( AJAX );
 		expect( found.admin_post, 'admin-post actions of ours (add them to this spec)' ).toEqual( ADMIN_POST );
+	} );
+
+	test( 'refuse anonymous users, subscribers and a bad nonce, and change nothing', async ( { page, requestUtils, baseURL } ) => {
+		const base = baseURL ?? 'http://localhost:8889';
+		const settings = `${ base }/wp-json/performant-checkout-test/v1/settings`;
+		const post = `${ base }/wp-admin/admin-post.php`;
+		const form = ( nonce: string ) => ( { action: 'perfchk_save_settings', _wpnonce: nonce, schedule: 'weekly', alert_email: 'x@example.com' } );
+		const before = wpOption( 'perfchk_schedule' );
+
+		const anonymous = await request.newContext();
+		expect( ( await anonymous.post( settings, { data: { schedule: 'weekly' } } ) ).status(), 'REST, anonymous' ).toBe( 401 );
+		expect( ( await anonymous.post( post, { form: form( 'x' ), maxRedirects: 0 } ) ).status(), 'admin-post, anonymous' ).not.toBe( 302 );
+		await anonymous.dispose();
+
+		expect( ( await page.request.post( post, { form: form( 'wrong' ) } ) ).status(), 'admin-post, bad nonce' ).toBe( 403 );
+
+		await requestUtils.createUser( { username: 'perfchk_sub', email: 'perfchk_sub@example.com', password: 'password', roles: [ 'subscriber' ] } ).catch( () => undefined );
+		const sub = await request.newContext();
+		await sub.post( `${ base }/wp-login.php`, { form: { log: 'perfchk_sub', pwd: 'password', 'wp-submit': 'Log In' } } );
+		const probe = ( await ( await sub.get( `${ base }/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=perfchk_settings` ) ).json() ) as Probe;
+		expect( ( await sub.post( post, { form: form( probe.nonce ) } ) ).status(), 'admin-post, subscriber' ).toBe( 403 );
+		await sub.dispose();
+
+		expect( wpOption( 'perfchk_schedule' ), 'nothing changed' ).toBe( before );
 	} );
 } );

@@ -121,4 +121,17 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<b>x</b>', $html );
 		$this->assertStringContainsString( 'This does not prove your live payment gateway works.', $html );
 	}
+
+	public function test_settings_form_defaults_to_alert_off_and_the_admin_email() {
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/<input type="checkbox" name="alert_enabled"[^>]*>/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/name="alert_enabled"[^>]*checked/', $html );
+		$this->assertStringContainsString( 'value="' . get_option( 'admin_email' ) . '"', $html );
+		$this->assertStringNotContainsString( 'Next test:', $html );
+	}
+
+	public function test_next_test_is_shown_when_daily_is_saved() {
+		Store::save_settings( array( 'schedule' => 'daily' ) );
+		$this->assertStringContainsString( 'Next test:', $this->render() );
+	}
 }
