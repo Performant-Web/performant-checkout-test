@@ -25,3 +25,4 @@ parameters:
 			paths:
 				- src/Gateway.php
 				- src/Gateway/Method.php
+				- src/Cleanup.php

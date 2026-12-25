@@ -31,4 +31,13 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( 'daily', Store::schedule() );
 		$this->assertSame( 5, Store::product_id() );
 	}
+
+	public function test_deactivation_clears_the_sweep() {
+		wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', 'perfchk_sweep' );
+		wp_schedule_single_event( time() + 300, 'perfchk_sweep' );
+
+		Lifecycle::deactivate();
+
+		$this->assertFalse( wp_next_scheduled( 'perfchk_sweep' ) );
+	}
 }
