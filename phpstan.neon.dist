@@ -16,6 +16,11 @@ parameters:
 			message: '#WC_Product_Simple#'
 			path: src/Product.php
 		-
+			message: '#wc_get_page_id|wc_get_page_permalink#'
+			paths:
+				- src/Steps/Cart.php
+				- src/Steps/Checkout.php
+		-
 			message: '#WC_Order|WC_Payment_Gateway|wc_get_order|Gateway\\Method::#'
 			paths:
 				- src/Gateway.php
