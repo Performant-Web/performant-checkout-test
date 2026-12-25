@@ -1,0 +1,61 @@
+( function () {
+	const text = window.perfchkAdmin;
+	const button = document.getElementById( 'perfchk-run' );
+	if ( ! button ) {
+		return;
+	}
+	const progress = document.getElementById( 'perfchk-progress' );
+	const errorBox = document.getElementById( 'perfchk-error' );
+	let timer = null;
+
+	function showError( message ) {
+		const notice = document.createElement( 'div' );
+		notice.className = 'notice notice-error inline';
+		const p = document.createElement( 'p' );
+		p.textContent = text.failed + ' ' + message;
+		notice.appendChild( p );
+		errorBox.replaceChildren( notice );
+	}
+
+	function poll() {
+		window.wp.apiFetch( { path: '/performant-checkout-test/v1/results' } ).then( function ( data ) {
+			progress.textContent = data.running ? data.running.step : '';
+		} ).catch( function () {} );
+	}
+
+	// The table is rendered by the server (dates in the site's timezone, escaped): take it from a fresh page.
+	function refreshTable() {
+		return window.fetch( window.location.href, { credentials: 'same-origin' } )
+			.then( function ( response ) {
+				return response.text();
+			} )
+			.then( function ( html ) {
+				const doc = new window.DOMParser().parseFromString( html, 'text/html' );
+				[ 'perfchk-results', 'perfchk-empty' ].forEach( function ( id ) {
+					const fresh = doc.getElementById( id );
+					const old = document.getElementById( id );
+					if ( fresh && old ) {
+						old.replaceWith( fresh );
+					}
+				} );
+			} );
+	}
+
+	button.addEventListener( 'click', function () {
+		button.disabled = true;
+		button.textContent = text.running;
+		errorBox.replaceChildren();
+		timer = window.setInterval( poll, 2000 );
+		window.wp.apiFetch( { path: '/performant-checkout-test/v1/run', method: 'POST' } )
+			.then( refreshTable )
+			.catch( function ( error ) {
+				showError( error && error.message ? error.message : '' );
+			} )
+			.finally( function () {
+				window.clearInterval( timer );
+				progress.textContent = '';
+				button.disabled = false;
+				button.textContent = text.runNow;
+			} );
+	} );
+}() );

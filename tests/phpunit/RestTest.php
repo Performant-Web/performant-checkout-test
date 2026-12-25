@@ -1,0 +1,61 @@
+<?php
+/**
+ * REST tests.
+ *
+ * @package Performant\CheckoutTest
+ */
+
+namespace Performant\CheckoutTest\Tests;
+
+use Performant\CheckoutTest\Store;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+/**
+ * Covers POST /run and GET /results (SPEC §12 F6).
+ */
+class RestTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		// Without WooCommerce loaded the roles lack its capability.
+		foreach ( array( 'administrator', 'shop_manager' ) as $role ) {
+			get_role( $role )->add_cap( 'manage_woocommerce' );
+		}
+	}
+
+	private function call( string $method, string $route, string $role ): int {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		return rest_do_request( new WP_REST_Request( $method, '/performant-checkout-test/v1' . $route ) )->get_status();
+	}
+
+	public function test_an_editor_gets_403() {
+		$this->assertSame( 403, $this->call( 'GET', '/results', 'editor' ) );
+		$this->assertSame( 403, $this->call( 'POST', '/run', 'editor' ) );
+	}
+
+	public function test_a_shop_manager_gets_200() {
+		$this->assertSame( 200, $this->call( 'GET', '/results', 'shop_manager' ) );
+		$this->assertSame( 200, $this->call( 'POST', '/run', 'shop_manager' ) );
+	}
+
+	public function test_results_are_at_most_30_newest_first() {
+		for ( $t = 1000; $t < 1035; $t++ ) {
+			Store::add_result(
+				array(
+					'started_at' => $t,
+					'trigger'    => 'manual',
+					'status'     => 'pass',
+					'cause'      => '',
+					'ms'         => 1,
+					'steps'      => array(),
+				)
+			);
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$data = rest_do_request( new WP_REST_Request( 'GET', '/performant-checkout-test/v1/results' ) )->get_data();
+		$this->assertCount( 30, $data['results'] );
+		$this->assertSame( 1034, $data['results'][0]['started_at'] );
+		$this->assertNull( $data['running'] );
+	}
+}
