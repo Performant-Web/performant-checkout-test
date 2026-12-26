@@ -201,10 +201,24 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_screen_prints_escaped_diagnostics_textarea() {
-		add_filter( 'pre_option_blogname', static fn() => '<b>x</b>' );
+		Store::add_result(
+			array(
+				'started_at' => 1000,
+				'trigger'    => 'manual',
+				'status'     => 'fail',
+				'cause'      => '</textarea><script>x</script>',
+				'ms'         => 1500,
+				'steps'      => array(
+					array(
+						'key'    => 'cart_page',
+						'status' => 'fail',
+					),
+				),
+			)
+		);
 		$html = $this->render();
 		$this->assertStringContainsString( 'id="perfchk-diagnostics-text"', $html );
-		$this->assertStringContainsString( 'Plugin version: ' . PERFCHK_VERSION, $html );
-		$this->assertStringNotContainsString( '<textarea id="perfchk-diagnostics-text" class="large-text code" rows="14" readonly><', $html );
+		$this->assertStringContainsString( '&lt;/textarea&gt;&lt;script&gt;', $html );
+		$this->assertStringNotContainsString( '</textarea><script>', $html );
 	}
 }
