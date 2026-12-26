@@ -41,6 +41,32 @@ final class Paths {
 	private static array $notes = array();
 
 	/**
+	 * Hook the digital-path filter, once WooCommerce is up.
+	 */
+	public static function register(): void {
+		add_action( 'woocommerce_init', array( self::class, 'maybe_skip_shipping' ) );
+	}
+
+	/**
+	 * While the run's valid token is on the digital path, the hidden product needs no shipping. A request
+	 * without the token header reads nothing and adds nothing (SPEC §10 v0.2). The product is never saved.
+	 */
+	public static function maybe_skip_shipping(): void {
+		if ( self::DIGITAL_ID !== Token::path() ) {
+			return;
+		}
+		add_filter(
+			'woocommerce_product_needs_shipping',
+			static function ( $needs, $product = null ) {
+				$id = is_object( $product ) && method_exists( $product, 'get_id' ) ? (int) $product->get_id() : 0;
+				return ( $id > 0 && Store::product_id() === $id ) ? false : $needs;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
 	 * Every known path: default, digital, then each valid filter entry in the filter's order.
 	 *
 	 * @return array<string, array{id: string, label: string, kind: string, address: array<string, string>|null}>
