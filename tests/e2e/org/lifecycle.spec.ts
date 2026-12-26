@@ -1,14 +1,24 @@
-import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { test, expect, type Page } from '@wordpress/e2e-test-utils-playwright';
 import { clearDebugLog, ourLogLines, readDebugLog, testsCli, wpCli } from '../utils/debug-log';
 import { mainFlow, setPluginStatus } from '../utils/main-flow';
 
-// Org pain suite, lifecycle (QUALITY §3 and §3.1, SPEC §14): activate → the main flow → deactivate →
-// uninstall, with nothing of ours in debug.log and, after uninstall, nothing with our prefix left
-// (tests/e2e/fixtures/leftovers.php). Uninstall runs uninstall.php through WP-CLI with --skip-delete:
-// the plugin's folder is this checkout, which deleting would remove. When the plugin can keep its
-// data on uninstall, the PR that adds the choice adds a second run with it ticked.
+// Org pain suite, lifecycle (QUALITY §3 and §3.1, SPEC §14): activate → the main flow and a Run now →
+// deactivate → uninstall, with nothing of ours in debug.log and, after uninstall, nothing with our prefix
+// left (tests/e2e/fixtures/leftovers.php). Uninstall runs uninstall.php through WP-CLI with --skip-delete:
+// the plugin's folder is this checkout, which deleting would remove. A second run sets "keep data"
+// (perfchk_keep_data = 1) and expects exactly the results and settings to stay.
 function leftovers(): string[] {
 	return JSON.parse( testsCli( 'wp eval-file wp-content/plugins/performant-checkout-test/tests/e2e/fixtures/leftovers.php' ) );
+}
+
+const KEPT = [ 'perfchk_alert', 'perfchk_alert_state', 'perfchk_keep_data', 'perfchk_results', 'perfchk_schedule' ];
+
+async function runNow( page: Page ): Promise< void > {
+	wpCli( 'option delete perfchk_results' );
+	await page.goto( '/wp-admin/admin.php?page=performant-checkout-test' );
+	await page.getByRole( 'button', { name: 'Run now' } ).click();
+	// Passed, failed or skipped: the row is there either way.
+	await expect( page.locator( '#perfchk-results tbody tr' ) ).toHaveCount( 1, { timeout: 120_000 } );
 }
 
 test.describe( 'Org pain suite: lifecycle', () => {
@@ -23,11 +33,33 @@ test.describe( 'Org pain suite: lifecycle', () => {
 		await setPluginStatus( requestUtils, 'active' );
 		clearDebugLog();
 		await mainFlow( { browser, page, admin, editor, requestUtils } );
+		await runNow( page );
 
 		await setPluginStatus( requestUtils, 'inactive' );
 		expect( wpCli( 'plugin uninstall performant-checkout-test --skip-delete' ) ).toContain( 'Success' );
 
 		expect( ourLogLines( readDebugLog() ), 'debug.log lines from our files' ).toEqual( [] );
 		expect( leftovers(), 'nothing with our prefix after uninstall (QUALITY §3.1)' ).toEqual( [] );
+	} );
+
+	test( 'uninstall with keep data leaves only the results and settings', async ( { page, requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		clearDebugLog();
+		await runNow( page );
+
+		await setPluginStatus( requestUtils, 'inactive' );
+		// Every kept option in place, whatever the run stored; the keep-data field is its own issue.
+		for ( const name of KEPT ) {
+			wpCli( `option update ${ name } 1` );
+		}
+		expect( wpCli( 'plugin uninstall performant-checkout-test --skip-delete' ) ).toContain( 'Success' );
+
+		expect( ourLogLines( readDebugLog() ), 'debug.log lines from our files' ).toEqual( [] );
+		expect( leftovers(), 'exactly the kept options (SPEC §14)' ).toEqual( KEPT.map( ( name ) => `option:${ name }` ) );
+
+		// Start the next spec from a clean site.
+		for ( const name of KEPT ) {
+			wpCli( `option delete ${ name }` );
+		}
 	} );
 } );
