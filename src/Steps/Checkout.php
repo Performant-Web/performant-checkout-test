@@ -46,6 +46,10 @@ final class Checkout implements Step {
 			$ctx->is_block_checkout = true;
 			return array( $this->line( 'pass', $page['ms'], '' ) );
 		}
+		// WooCommerce's coming-soon mode shows visitors (and our loopback) this page in place of every page.
+		if ( false !== strpos( $body, 'wp-block-woocommerce-coming-soon' ) ) {
+			return array( $this->line( 'fail', $page['ms'], 'The store is in coming-soon mode, so visitors see no checkout', 'Launch the store (WooCommerce → Settings → Site visibility)' ) );
+		}
 		// A redirect to the cart (empty session) lands on a page with a cart and no checkout.
 		$cart_markers = array( 'wp-block-woocommerce-cart', 'woocommerce-cart-form' );
 		foreach ( $cart_markers as $marker ) {
