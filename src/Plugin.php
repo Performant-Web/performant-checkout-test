@@ -20,6 +20,7 @@ final class Plugin {
 		'Product',
 		'MailGuard',
 		'Cleanup',
+		'Paths',
 		'Schedule',
 		'Alert',
 		'Admin\\Screen',

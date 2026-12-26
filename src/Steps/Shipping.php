@@ -51,6 +51,10 @@ final class Shipping implements Step {
 			return array( $this->line( $update['status'], $ms, $cause, $update['fix'] ) );
 		}
 
+		if ( Paths::DIGITAL_ID === $ctx->path && is_array( $data ) && false === ( $data['needs_shipping'] ?? null ) ) {
+			return array( $this->line( 'skipped', $ms, 'The cart does not need shipping' ) );
+		}
+
 		$package = $this->first_package( $data );
 		if ( '' === $package['rate'] ) {
 			$cause = 'No shipping rates returned';

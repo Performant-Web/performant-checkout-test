@@ -101,4 +101,11 @@ class StepsShippingTest extends WP_UnitTestCase {
 		$this->assertSame( 'The store does not ship', $lines[0]['cause'] );
 		$this->assertSame( array(), $this->requested );
 	}
+
+	public function test_the_default_path_with_no_shipping_needed_behaves_as_before() {
+		$this->bodies = array( 'cart/update-customer' => '{"needs_shipping":false,"shipping_rates":[{"package_id":0,"shipping_rates":[]}]}' );
+		$lines        = $this->run_step();
+		$this->assertSame( 'fail', $lines[0]['status'] );
+		$this->assertSame( 'No shipping rates returned', $lines[0]['cause'] );
+	}
 }
