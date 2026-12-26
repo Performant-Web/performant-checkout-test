@@ -107,4 +107,37 @@ class TokenTest extends WP_UnitTestCase {
 		Token::revoke();
 		$this->assertFalse( Token::request_is_test() );
 	}
+
+	public function test_path_returns_the_issued_path_for_a_request_with_the_token() {
+		$token                   = Token::issue( 'eu' );
+		$_SERVER[ self::HEADER ] = $token;
+
+		$this->assertSame( 'eu', Token::path() );
+		$this->assertTrue( Token::request_is_test() );
+	}
+
+	public function test_path_defaults_to_default() {
+		$_SERVER[ self::HEADER ] = Token::issue();
+		$this->assertSame( 'default', Token::path() );
+	}
+
+	public function test_path_is_null_without_the_header_and_costs_no_query() {
+		Token::issue( 'eu' );
+		global $wpdb;
+		$before = $wpdb->num_queries;
+		$this->assertNull( Token::path() );
+		$this->assertSame( $before, $wpdb->num_queries );
+	}
+
+	public function test_path_is_null_after_revoke() {
+		$_SERVER[ self::HEADER ] = Token::issue( 'eu' );
+		Token::revoke();
+		$this->assertNull( Token::path() );
+	}
+
+	public function test_a_bare_hash_from_before_paths_is_invalid() {
+		$token = str_repeat( 'a', 32 );
+		set_transient( 'perfchk_token', hash( 'sha256', $token ), 300 );
+		$this->assertFalse( Token::is_valid( $token ) );
+	}
 }

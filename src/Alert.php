@@ -32,6 +32,10 @@ final class Alert {
 		if ( ! is_array( $result ) || ! Store::alert()['enabled'] ) {
 			return;
 		}
+		// Extra paths never alert and never touch the episode (SPEC §7).
+		if ( 'default' !== (string) ( $result['path'] ?? 'default' ) ) {
+			return;
+		}
 		$status = (string) ( $result['status'] ?? '' );
 		$open   = null !== Store::alert_state()['step'];
 

@@ -207,4 +207,10 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( 'The run took longer than 60 s', $row['cause'] );
 		$this->assertSame( 'not_reached', $this->status_of( $row, 'checkout_page' ) );
 	}
+
+	public function test_a_run_without_a_path_stores_default() {
+		$row = $this->runner()->run( 'manual' );
+		$this->assertSame( 'default', $row['path'] );
+		$this->assertSame( 'default', Store::results()[0]['path'] );
+	}
 }
