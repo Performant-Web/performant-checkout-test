@@ -98,6 +98,20 @@ v0.1 is the smallest useful version, all free.
 
 **Not doing (v1), and why:** testing a chosen real product (needs a stock-skip design); testing a real gateway's test mode (needs keys: a decision for later); several product or shipping paths; Slack or webhook alerts; screenshots; a headless browser. Each adds work the first version does not need.
 
+### v0.2 scope (free, no outside connection, no new dependency, no new personal data)
+
+Source of the list: the "Not doing (v1)" line above, the only place SPEC.md marks work as later. The parity table (§4) has no **later** rows, so v0.2 adds no parity row (a row would need facts about the other plugin that this file does not hold).
+
+| Capability | In v0.2 |
+| --- | --- |
+| **v0.2:** a second product path: a digital path (the cart needs no shipping), run on request | Yes (F8) |
+| **v0.2:** several shipping paths: extra test addresses a developer lists with a filter, each run on request | Yes (F9) |
+| **v0.2:** choose the path for "Run now" (screen, REST, WP-CLI); the result row names the path | Yes (F10) |
+
+**Left for later, and why** (each is in "Decisions for Mike" on the v0.2 PR, none is written as a feature): testing a chosen real product (touches a real product's stock, against §6.2); testing a real gateway's test mode (needs keys, a new secret to store); Slack or webhook alerts (sends data off the site); screenshots and a headless browser (a dependency, and an outside service or binary); scheduling the extra paths (needs a new stored setting, and so an uninstall change).
+
+Extra paths run only when asked ("Run now", REST, WP-CLI). They never run on the schedule, never send an alert email and never open or close an alert episode, so the v0.1 alert state is untouched.
+
 ## 8. User flows and acceptance criteria
 
 1. **F1 Run a test:** schedule fires or owner clicks "Run now" → each step runs in order → result stored.
@@ -130,6 +144,27 @@ v0.1 is the smallest useful version, all free.
 7. **F7 Settings:** schedule, alert address, alert on/off.
    - [ ] Given an invalid email address, when saved, then it is refused with a message and the old value is kept.
    - [ ] Given the alert switch is off by default (N13), then the main screen shows it with the address that will be used.
+8. **F8 Digital path (v0.2):** the checkout of a store that sells downloads or services, with no shipping.
+   - [ ] Given a run on the `digital` path, then, only while the run's token is valid, the hidden product is treated as not needing shipping, and `Steps\Shipping` is `skipped` with "The cart does not need shipping".
+   - [ ] Given the `digital` path, then the other steps (cart, checkout page, order created, thank-you page) run and fail, block or pass exactly as on the default path, and the same no-side-effects rules hold (F3).
+   - [ ] Given a request without the run's token (a real shopper, even during a run), then the hidden product's shipping need is unchanged and the product is never changed in the database.
+   - [ ] Given a theme or plugin that forces shipping, when the `digital` path runs, then "order created" fails or "shipping rates" fails with the cause as recorded; the result says which path it was.
+   - Empty: the path has never run, so its rows are absent and the screen shows the default empty state. Error: as F2. Permission: `manage_woocommerce`, as F1.
+9. **F9 Extra shipping addresses (v0.2):** the checkout for a shipping destination other than the default test address.
+   - [ ] Given a filter `perfchk_addresses` returns a list of labelled test addresses, when the owner runs a path with that label, then the run uses that address in place of the default and records the label on the result row.
+   - [ ] Given the filter returns nothing (the default), then no extra path exists and the screen shows no path picker.
+   - [ ] Given a label in the list is not a valid address (a missing country, or a non-string), then that entry is dropped and a note is shown on the screen; the other entries still work.
+   - [ ] Given no shipping method serves that address, then "shipping rates" fails with "No shipping rates returned" and names the address label, as F2.
+   - [ ] Given any address from the filter, then the run makes no request to any host but the site's (§6.6) and the address is never sent in an email, because extra paths send none.
+   - Permission: as F1. The addresses are listed by site code, never typed on the screen, so no personal data is stored.
+10. **F10 Choose the path (v0.2):** pick which path "Run now" runs.
+   - [ ] Given extra paths exist, when the owner opens the screen, then "Run now" has a choice: the default path, `digital`, and each address label; the default is the default path.
+   - [ ] Given `POST /run` with `path` set to a known path, then that path runs; given an unknown value, then the request is refused with 400 and nothing runs.
+   - [ ] Given `wp checkout-test run --path=<id>`, then that path runs and the exit code follows v0.1 (1 on fail or blocked); an unknown id exits 1 with a message that lists the known ids.
+   - [ ] Given the results table, then each row of a non-default path shows the path in a "Path" column; default-path rows look as in v0.1.
+   - [ ] Given a run of an extra path is in progress, when the schedule fires, then it records "skipped: already running" (F1).
+   - [ ] Given an extra path fails, then the status header (green, amber, red) shows the result and cause but sends no email (§7).
+   - Empty and error states: as F6. Permission: `manage_woocommerce` on screen and REST, 403 otherwise.
 
 ## 9. Design
 
@@ -156,6 +191,7 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | 17 | `Hooks\ActivityLog` | Optional: records a run to Performant Activity Log when active | Store |
 | 18 | `Cli` | WP-CLI commands to run the test and list results (`wp checkout-test run`, `results`); exit 1 on fail or blocked | Runner, Store |
 | 19 | `Admin\Diagnostics` | Copy diagnostics block and Site Health → Info section | Store, Schedule |
+| 20 | **v0.2** `Paths` | Lists the known paths (`default`, `digital`, and the labels from `perfchk_addresses`), validates a requested path, and returns its address and product kind to the run; while the token is valid on `digital`, makes the hidden product report "no shipping needed" | Token, Store |
 
 **Data:**
 
@@ -175,6 +211,7 @@ No custom table.
 **Hooks and REST:**
 - `POST /performant-checkout-test/v1/run` (capability `manage_woocommerce`, nonce): starts a run. `GET /results` (same capability): last 30. `POST /settings`.
 - Filters (documented): `perfchk_skip_hook` (let another plugin skip its hooks on a test order), `perfchk_address` (the test shipping address), `perfchk_steps`. Action `perfchk_run_finished( $result )`.
+- **v0.2:** `POST /run` takes an optional `path` (default `default`). New filter `perfchk_addresses` (a list of label to address, empty by default). No new option, no new table, no new stored data: the path label rides on the existing result row, within the 30-row cap.
 
 **Admin UI:** one submenu under WooCommerce. States: empty (no run yet), loading ("Running…" with progress per step), error (red header with cause and fix), blocked (amber). Plain words; the "does not prove your live gateway works" line is always visible.
 
@@ -190,6 +227,8 @@ No custom table.
 | `src/Store`, `src/Admin/Screen` | F6, F7 | administrator, shop_manager, editor (denied) |
 | `src/Hooks/ActivityLog` | F1 | administrator |
 | `src/Cli` | F1 | administrator (shell access) |
+| **v0.2** `src/Paths`, `src/Steps/Shipping` | F8, F9 | administrator, shop_manager |
+| **v0.2** `src/Admin/Screen`, `src/Cli`, REST `run` | F10 | administrator, shop_manager (CLI: shell access) |
 
 **Order numbers:** the test order is created outside any order-number sequence: it uses the `wc-perfchk-test` status and the plugin sets a flag the order-number plugins can read (`perfchk_is_test_order`). It does not get a reserved ID range: WooCommerce's own ID advances by one per run (§8 F3, §15 item 3).
 
@@ -202,6 +241,9 @@ No custom table.
 | A test run | Under 60 s total; each step time-limited to 10 s; one run at a time | a test with a slow step |
 | Our admin screen | ≤ 15 queries, ≤ 300 ms on the large fixture (30 results) | a test on the screen |
 | Background work | One run per schedule tick; the sweeper deletes at most 20 orders per batch | a test with 100 leftovers |
+| **v0.2** Checkout and cart (real shoppers) | +0 queries, 0 bytes; the `digital` shipping filter is added only while the run's token is valid, one in-memory check, no query | a test on the checkout request with and without a token |
+| **v0.2** A path run | Same as "A test run": under 60 s, each step 10 s, one run at a time; paths never run together | a test with a slow step on the `digital` path |
+| **v0.2** Our admin screen | Still ≤ 15 queries, ≤ 300 ms with 30 results and 5 listed paths | a test on the screen |
 
 ## 11. Compatibility
 
@@ -227,6 +269,9 @@ No custom table.
 | §6.6 | e2e outbound-request logger | Zero requests to any host but the site's |
 | §6.5 | integration with an order-number fixture | Counter unchanged |
 | Budgets | perf test, large fixture | Within §10 |
+| **v0.2** F8 | integration `DigitalPathTest` | Shipping skipped with its reason; no token, no change to the product; no side effects |
+| **v0.2** F9 | integration `AddressPathTest`; unit `PathsTest` | Label used and recorded; bad entries dropped; no outside host |
+| **v0.2** F10 | REST test; e2e `paths.spec`; CLI test | Unknown path 400 or exit 1; picker only when paths exist; no alert, episode untouched |
 
 Edge cases to test: no shipping zone; store with only digital products; checkout with a required custom field (reports "checkout needs a field we cannot fill: name it"); logged-in-only checkout and guest checkout disabled (both `blocked` at `checkout_page` with the cause and "Allow guest checkout" fix; with guest checkout off no request is made, and the test never logs in or creates an account); coupons; site behind HTTP basic auth (blocked); loopback disabled by host; very slow checkout; two runs at once; multisite; WooCommerce deactivated mid-run; uninstall with leftover orders.
 
@@ -251,6 +296,8 @@ Edge cases to test: no shipping zone; store with only digital products; checkout
 2. Which order hooks fire on a test order, and does `perfchk_skip_hook` plus the private status avoid them? Resolved by the developer (issue #58), WooCommerce 11.4.1: of `woocommerce_new_order`, `woocommerce_checkout_order_processed`, `woocommerce_order_status_changed`, `woocommerce_payment_complete`, `woocommerce_order_status_processing` and `woocommerce_order_status_completed`, only `woocommerce_new_order` (on save) and `woocommerce_order_status_changed` (pending to `wc-perfchk-test`) fire when saving the order and the gateway sets its status (`SkipHookTest`). `woocommerce_checkout_order_processed` also fires in the classic checkout form, before payment. The payment-complete, processing and completed hooks never fire, because the gateway never calls `payment_complete()`. Another plugin skips the rest with `apply_filters( 'perfchk_skip_hook', false, $hook, $order )`. Not tested with third-party plugins (none installed in the sandbox).
 3. Can the order be created without advancing WooCommerce's own order ID counter or an order-number plugin's counter? Resolved by: the developer (issue #31), WooCommerce 11.4.1. Not WooCommerce's own counter: `WC_Order_Data_Store_CPT::create()` and `OrdersTableDataStore::create()` save the order and then fire `woocommerce_new_order` with the new ID, so a test order takes one ID. An order-number plugin's counter is unchanged, proven by `OrderNumberTest`. So F3's third criterion is "the gap is documented" (one ID per run) and the readme FAQ line is added at release.
 4. Is Action Scheduler reliable enough on low-traffic stores for a daily run? Resolved by: the developer, using C5's fallback to WP-Cron.
+5. **v0.2** Does treating the hidden product as "no shipping needed" (filter, only during the run) match how block and classic checkout decide that a cart needs no shipping on a store with a real digital product? Resolved by: the developer, in `DigitalPathTest`, on WooCommerce current and one major back; if it differs, F8 says so on the screen instead of claiming more.
+6. **v0.2** Do the extra paths need a stored setting so the owner can pick them on the schedule? Not in v0.2 (it changes uninstall); see "Decisions for Mike". Resolved by: Mike.
 
 ## 16. Sources
 
