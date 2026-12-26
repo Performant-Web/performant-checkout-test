@@ -37,7 +37,8 @@ class ProductTest extends WP_UnitTestCase {
 		$id      = Product::ensure();
 		$product = wc_get_product( $id );
 
-		$this->assertTrue( $product->is_virtual() );
+		$this->assertFalse( $product->is_virtual() );
+		$this->assertSame( '0', (string) $product->get_weight() );
 		$this->assertFalse( $product->get_manage_stock() );
 		$this->assertSame( 'instock', $product->get_stock_status() );
 		$this->assertSame( 'hidden', $product->get_catalog_visibility() );

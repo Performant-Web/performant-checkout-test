@@ -106,7 +106,7 @@ final class Runner {
 			}
 			foreach ( $got as $line ) {
 				$lines[] = $line;
-				if ( 'pass' !== $line['status'] ) {
+				if ( ! in_array( $line['status'], array( 'pass', 'skipped' ), true ) ) {
 					return array( $line['status'], $line['cause'], $lines );
 				}
 			}
@@ -211,7 +211,7 @@ final class Runner {
 	 */
 	private function first_fix( array $steps ): string {
 		foreach ( $steps as $line ) {
-			if ( ! in_array( $line['status'], array( 'pass', 'not_reached' ), true ) ) {
+			if ( ! in_array( $line['status'], array( 'pass', 'skipped', 'not_reached' ), true ) ) {
 				return (string) ( $line['fix'] ?? '' );
 			}
 		}

@@ -10,7 +10,7 @@ namespace Performant\CheckoutTest;
 use WP_Query;
 
 /**
- * Creates, finds and hides the virtual product the test buys, so a run never touches a real product's stock.
+ * Creates, finds and hides the product the test buys, so a run never touches a real product's stock.
  */
 final class Product {
 
@@ -40,7 +40,8 @@ final class Product {
 		$product->set_name( self::NAME );
 		$product->set_status( 'publish' );
 		$product->set_catalog_visibility( 'hidden' );
-		$product->set_virtual( true );
+		$product->set_virtual( false );
+		$product->set_weight( '0' );
 		$product->set_manage_stock( false );
 		$product->set_stock_status( 'instock' );
 		$product->set_regular_price( self::PRICE );
