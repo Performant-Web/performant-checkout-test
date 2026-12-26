@@ -36,7 +36,19 @@ class RunnerTest extends WP_UnitTestCase {
 		add_action( 'perfchk_run_finished', array( $this, 'count_fired' ) );
 	}
 
+	/**
+	 * The error_log setting before a test pointed it at a temp file.
+	 *
+	 * @var string|false|null
+	 */
+	private $old_error_log = null;
+
 	public function tear_down() {
+		if ( null !== $this->old_error_log ) {
+			// phpcs:ignore WordPress.PHP.IniSet.Risky
+			ini_set( 'error_log', (string) $this->old_error_log );
+			$this->old_error_log = null;
+		}
 		delete_transient( Runner::LOCK );
 		Token::revoke();
 		parent::tear_down();
@@ -74,6 +86,8 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertCount( 1, Store::results() );
 		$this->assertSame( 5, $row['steps'][0]['ms'] );
 		$this->assertSame( 5, $row['steps'][1]['ms'] );
+		$this->assertSame( array_sum( array_column( $row['steps'], 'ms' ) ), $row['ms'] );
+		$this->assertGreaterThan( 0, $row['ms'] );
 		$this->assertSame( 'not_reached', $this->status_of( $row, 'thank_you' ) );
 	}
 
@@ -109,18 +123,51 @@ class RunnerTest extends WP_UnitTestCase {
 
 	public function test_a_held_lock_skips_without_calling_a_step() {
 		set_transient( Runner::LOCK, 'cart_page', 120 );
-		$row = $this->runner()->run( 'schedule' );
+		$before = did_action( 'perfchk_run_finished' );
+		$row    = $this->runner()->run( 'schedule' );
 		$this->assertSame( 'skipped', $row['status'] );
 		$this->assertSame( 'Already running', $row['cause'] );
 		$this->assertSame( 0, Fake_Step::$calls );
 		$this->assertNotFalse( get_transient( Runner::LOCK ), 'The other run keeps its lock.' );
+		$this->assertStoredSkip( 'Already running', $before );
 	}
 
 	public function test_without_woocommerce_the_run_is_skipped() {
-		$row = ( new Runner( static fn() => false ) )->run( 'manual' );
+		$before = did_action( 'perfchk_run_finished' );
+		$row    = ( new Runner( static fn() => false ) )->run( 'manual' );
 		$this->assertSame( 'skipped', $row['status'] );
 		$this->assertSame( 'WooCommerce is not active', $row['cause'] );
 		$this->assertSame( 0, Fake_Step::$calls );
+		$this->assertStoredSkip( 'WooCommerce is not active', $before );
+	}
+
+	public function test_without_woocommerce_nothing_is_logged() {
+		$file                = wp_tempnam( 'perfchk-log' );
+		$this->old_error_log = ini_get( 'error_log' );
+		// phpcs:ignore WordPress.PHP.IniSet.Risky
+		ini_set( 'error_log', $file );
+
+		( new Runner( static fn() => false ) )->run( 'manual' );
+
+		clearstatcache();
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$logged = (string) file_get_contents( $file );
+		wp_delete_file( $file );
+		$this->assertSame( '', $logged, 'A skipped run logs no error (SPEC §8 F1).' );
+	}
+
+	/**
+	 * One skipped row was stored with its cause, and the action fired once more.
+	 *
+	 * @param string $cause  Expected cause.
+	 * @param int    $before did_action() before the run.
+	 */
+	private function assertStoredSkip( string $cause, int $before ): void {
+		$rows = Store::results();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'skipped', $rows[0]['status'] );
+		$this->assertSame( $cause, $rows[0]['cause'] );
+		$this->assertSame( $before + 1, did_action( 'perfchk_run_finished' ) );
 	}
 
 	public function test_lock_and_token_are_gone_and_the_action_fired_once() {
