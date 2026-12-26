@@ -154,6 +154,7 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | 16 | `Admin\Screen` | Status header, "Run now", results, settings | Store, Runner |
 | 17 | `Hooks\ActivityLog` | Optional: records a run to Performant Activity Log when active | Store |
 | 18 | `Cli` | WP-CLI commands to run the test and list results (`wp checkout-test run`, `results`); exit 1 on fail or blocked | Runner, Store |
+| 19 | `Admin\Diagnostics` | Copy diagnostics block and Site Health → Info section | Store, Schedule |
 
 **Data:**
 

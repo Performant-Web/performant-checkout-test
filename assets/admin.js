@@ -4,6 +4,16 @@
 	if ( ! button ) {
 		return;
 	}
+	const copy = document.getElementById( 'perfchk-copy' );
+	if ( copy && window.navigator.clipboard ) {
+		copy.hidden = false;
+		copy.addEventListener( 'click', function () {
+			const area = document.getElementById( 'perfchk-diagnostics-text' );
+			window.navigator.clipboard.writeText( area.value ).then( function () {
+				document.getElementById( 'perfchk-copied' ).textContent = text.copied;
+			} );
+		} );
+	}
 	const form = document.getElementById( 'perfchk-settings' );
 	if ( form ) {
 		form.addEventListener( 'submit', function ( event ) {
