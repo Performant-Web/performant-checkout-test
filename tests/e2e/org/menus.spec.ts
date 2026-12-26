@@ -8,7 +8,7 @@ const PLUGIN = 'performant-checkout-test/performant-checkout-test';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'admin.php?page=wc-admin → admin.php?page=performant-checkout-test', label: 'Checkout Test' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
