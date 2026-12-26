@@ -13,10 +13,14 @@ Runs a test order through your real WooCommerce checkout on a schedule and email
 
 Performant Checkout Test is in development and not yet released.
 
+Paths: the default path runs your normal checkout, and the digital path runs it with a product that needs no shipping. A developer can add test addresses with the `perfchk_addresses` filter, for example `$a['EU'] = array( 'country' => 'DE', 'city' => 'Berlin', 'postcode' => '10115' );` added to the array the filter passes.
+Extra paths run only when asked (in REST, or with `wp checkout-test run --path=<id>`), never on the schedule, and never send an alert email.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* A run can take a path: the default path, the digital path, or a test address added with the `perfchk_addresses` filter. REST `POST /run` takes `path` (an unknown path is a 400 and nothing runs); WP-CLI `run` takes `--path`, and `results` lists each row's path.
 * If WooCommerce is deactivated during a run, the run is recorded as skipped ("WooCommerce was deactivated during the run") and no failure alert is sent.
 * A checkout that needs a logged-in customer (guest checkout off, or a login form in place of the checkout) is reported as blocked with its cause and fix, not as a failure. The test never logs in or creates an account.
 * Settings have a "Keep data" choice, off by default. It is saved now; uninstall does not use it yet, so deleting the plugin still removes everything.
