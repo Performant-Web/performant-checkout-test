@@ -67,6 +67,23 @@ class CleanupTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->exists( $order->get_id() ) );
 	}
 
+	public function test_orders_in_the_test_and_draft_statuses_are_deleted() {
+		// "any" leaves these two out: the test status is registered with exclude_from_search, the draft is internal.
+		$ids = array();
+		foreach ( array( Gateway::STATUS, 'wc-checkout-draft' ) as $status ) {
+			$order = wc_get_order( $this->order( true ) );
+			$order->set_status( $status );
+			$order->save();
+			$ids[] = $order->get_id();
+		}
+
+		Cleanup::after_run();
+
+		foreach ( $ids as $id ) {
+			$this->assertFalse( $this->exists( $id ), 'order ' . $id );
+		}
+	}
+
 	public function test_a_sweep_deletes_the_20_oldest_and_schedules_another_batch() {
 		$ids = array();
 		for ( $i = 0; $i < 100; $i++ ) {

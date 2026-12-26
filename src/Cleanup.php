@@ -104,7 +104,7 @@ final class Cleanup {
 			return array();
 		}
 		$args = array(
-			'status'     => 'any',
+			'status'     => self::statuses(),
 			'meta_key'   => Gateway::ORDER_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only on a run's end and the daily sweep.
 			'meta_value' => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- As above.
 			'type'       => 'shop_order',
@@ -118,6 +118,17 @@ final class Cleanup {
 		}
 		$orders = wc_get_orders( $args );
 		return is_array( $orders ) ? array_filter( $orders, static fn( $order ): bool => $order instanceof \WC_Order ) : array();
+	}
+
+	/**
+	 * Every status a test order can sit in. "any" would miss the test status (registered with
+	 * exclude_from_search) and WooCommerce's checkout-draft, and an order cut off mid-checkout is a draft.
+	 *
+	 * @return string[]
+	 */
+	private static function statuses(): array {
+		$known = array_map( 'strval', array_keys( wc_get_order_statuses() ) );
+		return array_values( array_unique( array_merge( $known, array( Gateway::STATUS, 'trash', 'wc-checkout-draft' ) ) ) );
 	}
 
 	/**

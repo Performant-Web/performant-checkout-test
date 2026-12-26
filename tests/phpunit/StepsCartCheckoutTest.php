@@ -166,6 +166,16 @@ class StepsCartCheckoutTest extends WP_UnitTestCase {
 		$this->assertSame( 'The checkout page does not show a checkout', $lines[0]['cause'] );
 	}
 
+	public function test_checkout_in_coming_soon_mode_says_so() {
+		// Trimmed from the page the dev stack's loopback received on a fresh WooCommerce site.
+		$body = '<body class="page woocommerce-checkout"><div class="wp-block-woocommerce-coming-soon woocommerce-coming-soon-store-only"><h1>Great things are on the horizon</h1><p>Something big is brewing! Our store is in the works and will be launching soon!</p></div>';
+		$this->routes[ wc_get_page_permalink( 'checkout' ) ] = $this->answer( 200, $body );
+		$lines = ( new Checkout() )->run( $this->ctx() );
+		$this->assertSame( 'fail', $lines[0]['status'] );
+		$this->assertStringContainsString( 'coming-soon', $lines[0]['cause'] );
+		$this->assertStringContainsString( 'Site visibility', $lines[0]['fix'] );
+	}
+
 	public function test_no_checkout_page_names_the_setting() {
 		update_option( 'woocommerce_checkout_page_id', 0 );
 		$lines = ( new Checkout() )->run( $this->ctx() );
