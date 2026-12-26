@@ -17,9 +17,9 @@ final class Cli {
 	public const COMMAND = 'checkout-test';
 
 	/**
-	 * Runs one test; returns its stored row.
+	 * Runs one test on a path; returns its stored row.
 	 *
-	 * @var callable(string): array<string, mixed>
+	 * @var callable(string, string): array<string, mixed>
 	 */
 	private $run;
 
@@ -33,11 +33,11 @@ final class Cli {
 	/**
 	 * Constructor. WP-CLI calls it with no arguments.
 	 *
-	 * @param callable|null $run    Runs one test by trigger; default runs the Runner.
+	 * @param callable|null $run    Runs one test by trigger and path; default runs the Runner.
 	 * @param callable|null $format Formats rows; default is WP-CLI's format_items.
 	 */
 	public function __construct( ?callable $run = null, ?callable $format = null ) {
-		$this->run    = $run ?? static fn( string $trigger ): array => ( new Runner() )->run( $trigger );
+		$this->run    = $run ?? static fn( string $trigger, string $path ): array => ( new Runner() )->run( $trigger, $path );
 		$this->format = $format ?? static function ( string $format, array $items, array $fields ): void {
 			\WP_CLI\Utils\format_items( $format, $items, $fields );
 		};
@@ -53,10 +53,19 @@ final class Cli {
 	}
 
 	/**
-	 * Run the test now and print each step. Exits 1 when it fails or is blocked, so a deploy script can stop.
+	 * Run the test now on a path (default: the default path) and print each step. Exits 1 when it fails or
+	 * is blocked, so a deploy script can stop. An unknown path is an error and nothing runs.
+	 *
+	 * @param array<int, string>   $args       Positional arguments; none are used.
+	 * @param array<string, mixed> $assoc_args Optional path: a path id from `Paths::ids()`.
 	 */
-	public function run(): void {
-		$row = ( $this->run )( 'manual' );
+	public function run( array $args = array(), array $assoc_args = array() ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- WP-CLI passes $args first.
+		$path = (string) ( $assoc_args['path'] ?? Paths::DEFAULT_ID );
+		if ( null === Paths::get( $path ) ) {
+			\WP_CLI::error( sprintf( 'Unknown path "%s". Known paths: %s', $path, implode( ', ', Paths::ids() ) ) );
+			return;
+		}
+		$row = ( $this->run )( 'manual', $path );
 		foreach ( (array) $row['steps'] as $line ) {
 			\WP_CLI::line( self::step_text( $line ) );
 		}
@@ -76,7 +85,7 @@ final class Cli {
 			return;
 		}
 		$items = array_map( static fn( array $row ): array => self::item( $row ), $rows );
-		( $this->format )( (string) ( $assoc_args['format'] ?? 'table' ), $items, array( 'date', 'trigger', 'result', 'step', 'cause', 'fix', 'seconds' ) );
+		( $this->format )( (string) ( $assoc_args['format'] ?? 'table' ), $items, array( 'date', 'trigger', 'path', 'result', 'step', 'cause', 'fix', 'seconds' ) );
 	}
 
 	/**
@@ -87,7 +96,7 @@ final class Cli {
 	private static function report( array $row ): void {
 		$status = (string) $row['status'];
 		if ( 'pass' === $status ) {
-			\WP_CLI::success( sprintf( 'Checkout test passed in %s s.', self::seconds( $row ) ) );
+			\WP_CLI::success( sprintf( 'Checkout test passed%s in %s s.', self::on_path( $row ), self::seconds( $row ) ) );
 			return;
 		}
 		if ( 'skipped' === $status ) {
@@ -106,6 +115,24 @@ final class Cli {
 				'' !== $fix ? ' Fix: ' . $fix : ''
 			)
 		);
+	}
+
+	/**
+	 * The phrase that names a run's path, or '' on the default path (' on the "EU" path').
+	 *
+	 * @param array<string, mixed> $row Result row.
+	 */
+	private static function on_path( array $row ): string {
+		return Paths::DEFAULT_ID === self::path_name( $row ) ? '' : sprintf( ' on the "%s" path', self::path_name( $row ) );
+	}
+
+	/**
+	 * The name of a row's path: its address label, else its id (default for a row from before paths).
+	 *
+	 * @param array<string, mixed> $row Result row.
+	 */
+	private static function path_name( array $row ): string {
+		return (string) ( $row['path_label'] ?? $row['path'] ?? Paths::DEFAULT_ID );
 	}
 
 	/**
@@ -132,6 +159,7 @@ final class Cli {
 		return array(
 			'date'    => (string) wp_date( 'Y-m-d H:i', (int) $row['started_at'] ),
 			'trigger' => (string) $row['trigger'],
+			'path'    => self::path_name( $row ),
 			'result'  => (string) $row['status'],
 			'step'    => self::failed_step( $row ),
 			'cause'   => (string) $row['cause'],

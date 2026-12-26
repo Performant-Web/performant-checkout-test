@@ -112,6 +112,54 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertFalse( Store::keep_data() );
 	}
 
+	private function post_run( string $role, array $params ): \WP_REST_Response {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		$request = new WP_REST_Request( 'POST', '/performant-checkout-test/v1/run' );
+		$request->set_body_params( $params );
+		return rest_do_request( $request );
+	}
+
+	public function test_run_with_a_known_path_stores_a_row_for_that_path() {
+		$response = $this->post_run( 'shop_manager', array( 'path' => 'digital' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'digital', $response->get_data()['path'] );
+		$this->assertSame( 'digital', Store::results()[0]['path'] );
+	}
+
+	public function test_run_without_a_path_runs_the_default_path() {
+		$response = $this->post_run( 'shop_manager', array() );
+		$this->assertSame( 'default', $response->get_data()['path'] );
+	}
+
+	public function test_run_with_an_unknown_path_is_400_and_stores_nothing() {
+		$before   = count( Store::results() );
+		$response = $this->post_run( 'shop_manager', array( 'path' => 'nope' ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfchk_unknown_path', $response->get_data()['code'] );
+		$this->assertStringContainsString( 'Known paths: default, digital', $response->get_data()['message'] );
+		$this->assertCount( $before, Store::results() );
+	}
+
+	public function test_an_editor_cannot_run_a_path() {
+		$this->assertSame( 403, $this->post_run( 'editor', array( 'path' => 'digital' ) )->get_status() );
+	}
+
+	public function test_results_from_before_paths_are_shown_on_the_default_path() {
+		Store::add_result(
+			array(
+				'started_at' => 1000,
+				'trigger'    => 'manual',
+				'status'     => 'pass',
+				'cause'      => '',
+				'ms'         => 1,
+				'steps'      => array(),
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$data = rest_do_request( new WP_REST_Request( 'GET', '/performant-checkout-test/v1/results' ) )->get_data();
+		$this->assertSame( 'default', $data['results'][0]['path'] );
+	}
+
 	public function test_an_editor_cannot_save_settings() {
 		$this->assertSame( 403, $this->post_settings( 'editor', array( 'schedule' => 'daily' ) )->get_status() );
 		$this->assertSame( 'off', Store::schedule() );

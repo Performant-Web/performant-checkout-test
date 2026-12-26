@@ -26,11 +26,19 @@ class CliTest extends WP_UnitTestCase {
 	 */
 	private array $formatted = array();
 
+	/**
+	 * Path ids the fake run was called with, one per call.
+	 *
+	 * @var string[]
+	 */
+	private array $ran = array();
+
 	public function set_up() {
 		parent::set_up();
 		WP_CLI::$calls    = array();
 		WP_CLI::$commands = array();
 		$this->formatted  = array();
+		$this->ran        = array();
 		delete_option( Store::RESULTS );
 	}
 
@@ -41,7 +49,10 @@ class CliTest extends WP_UnitTestCase {
 	 */
 	private function cli( ?array $row = null ): Cli {
 		return new Cli(
-			static fn(): array => $row ?? array(),
+			function ( string $trigger, string $path ) use ( $row ): array {
+				$this->ran[] = $path;
+				return $row ?? array();
+			},
 			function ( string $format, array $items, array $fields ): void {
 				$this->formatted[] = array( $format, $items, $fields );
 			}
@@ -134,6 +145,47 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'success', 'Checkout test passed in 1.2 s.' ), end( WP_CLI::$calls ) );
 	}
 
+	public function test_a_passing_run_on_a_path_names_the_path() {
+		$row         = $this->row( 'pass', '', '', array( $this->step( 'add_to_cart', 'pass', 1200 ) ) );
+		$row['path'] = 'digital';
+
+		$this->cli( $row )->run();
+
+		$this->assertSame( array( 'success', 'Checkout test passed on the "digital" path in 1.2 s.' ), end( WP_CLI::$calls ) );
+	}
+
+	public function test_a_passing_run_on_an_address_path_names_its_label() {
+		$row               = $this->row( 'pass', '', '', array( $this->step( 'add_to_cart', 'pass', 4200 ) ) );
+		$row['path']       = 'eu';
+		$row['path_label'] = 'EU';
+
+		$this->cli( $row )->run();
+
+		$this->assertSame( array( 'success', 'Checkout test passed on the "EU" path in 4.2 s.' ), end( WP_CLI::$calls ) );
+	}
+
+	public function test_run_without_a_path_runs_the_default_path() {
+		$this->cli( $this->row( 'pass', '', '', array() ) )->run();
+
+		$this->assertSame( array( 'default' ), $this->ran );
+	}
+
+	public function test_run_with_a_path_runs_that_path() {
+		$this->cli( $this->row( 'pass', '', '', array() ) )->run( array(), array( 'path' => 'digital' ) );
+
+		$this->assertSame( array( 'digital' ), $this->ran );
+	}
+
+	public function test_run_with_an_unknown_path_is_an_error_that_lists_the_known_paths_and_runs_nothing() {
+		$this->cli( $this->row( 'pass', '', '', array() ) )->run( array(), array( 'path' => 'nope' ) );
+
+		$this->assertSame( array(), $this->ran );
+		$this->assertSame(
+			array( array( 'error', 'Unknown path "nope". Known paths: default, digital' ) ),
+			WP_CLI::$calls
+		);
+	}
+
 	public function test_a_skipped_run_is_a_warning_and_not_an_error() {
 		$row = $this->row( 'skipped', 'WooCommerce is not active', '', array() );
 
@@ -187,12 +239,33 @@ class CliTest extends WP_UnitTestCase {
 
 		list( $format, $items, $fields ) = $this->formatted[0];
 		$this->assertSame( 'json', $format );
-		$this->assertSame( array( 'date', 'trigger', 'result', 'step', 'cause', 'fix', 'seconds' ), $fields );
+		$this->assertSame( array( 'date', 'trigger', 'path', 'result', 'step', 'cause', 'fix', 'seconds' ), $fields );
+		$this->assertSame( 'default', $items[0]['path'] );
 		$this->assertCount( 2, $items );
 		$this->assertSame( 'fail', $items[0]['result'] );
 		$this->assertSame( 'Thank-you page', $items[0]['step'] );
 		$this->assertSame( 'Fix it', $items[0]['fix'] );
 		$this->assertSame( 'schedule', $items[1]['trigger'] );
+	}
+
+	public function test_results_name_the_path_of_each_row() {
+		Store::add_result( array_merge( $this->row( 'pass', '', '', array() ), array( 'path' => 'digital' ) ) );
+		Store::add_result(
+			array_merge(
+				$this->row( 'pass', '', '', array() ),
+				array(
+					'started_at' => 2000,
+					'path'       => 'eu',
+					'path_label' => 'EU',
+				)
+			)
+		);
+
+		$this->cli()->results();
+
+		$items = $this->formatted[0][1];
+		$this->assertSame( 'EU', $items[0]['path'] );
+		$this->assertSame( 'digital', $items[1]['path'] );
 	}
 
 	public function test_results_default_to_table_format() {
