@@ -73,7 +73,6 @@ final class Screen {
 				'failed'  => __( 'The test could not be run:', 'performant-checkout-test' ),
 				'steps'   => self::step_labels(),
 				'saved'   => __( 'Settings saved.', 'performant-checkout-test' ),
-				'saveNow' => __( 'Save settings', 'performant-checkout-test' ),
 				'copied'  => __( 'Copied.', 'performant-checkout-test' ),
 			)
 		);
@@ -217,11 +216,23 @@ final class Screen {
 	}
 
 	/**
+	 * "Next test: <site date and time>", or null when the schedule is off or nothing is scheduled.
+	 */
+	public static function next_text(): ?string {
+		$next = 'off' !== Store::schedule() ? Schedule::next() : null;
+		if ( null === $next ) {
+			return null;
+		}
+		/* translators: %s: date and time in the site's timezone. */
+		return sprintf( __( 'Next test: %s', 'performant-checkout-test' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next ) );
+	}
+
+	/**
 	 * The settings form (F7): schedule, alert switch and address.
 	 */
 	private static function settings_form(): void {
 		$schedule = Store::schedule();
-		$next     = class_exists( Schedule::class ) && 'off' !== $schedule ? Schedule::next() : null;
+		$next     = self::next_text();
 		$options  = array(
 			'off'    => __( 'Off', 'performant-checkout-test' ),
 			'daily'  => __( 'Daily', 'performant-checkout-test' ),
@@ -239,8 +250,7 @@ final class Screen {
 		}
 		echo '</select>';
 		if ( null !== $next ) {
-			/* translators: %s: date and time in the site's timezone. */
-			echo '<p class="description" id="perfchk-next">' . esc_html( sprintf( __( 'Next test: %s', 'performant-checkout-test' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next ) ) ) . '</p>';
+			echo '<p class="description" id="perfchk-next">' . esc_html( $next ) . '</p>';
 		}
 		echo '</td></tr>';
 		echo '<tr><th scope="row">' . esc_html__( 'Email me when a step fails', 'performant-checkout-test' ) . '</th><td>';

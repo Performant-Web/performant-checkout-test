@@ -133,6 +133,7 @@ final class Rest {
 			'address'   => Store::alert_address(),
 			'keep_data' => Store::keep_data(),
 			'next'      => Schedule::next(),
+			'next_text' => Screen::next_text(),
 		);
 	}
 }

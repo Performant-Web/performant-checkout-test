@@ -1,7 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { request } from '@playwright/test';
-import { wpCli } from '../utils/debug-log';
-import { securityProbe } from '../utils/debug-log';
+import { wpCli, securityProbe } from '../utils/debug-log';
 import { setPluginStatus } from '../utils/main-flow';
 
 // Org pain suite, security (QUALITY §3, SPEC §13): every entry point of ours refuses anonymous users,
@@ -18,6 +17,9 @@ const REST: string[] = [
 ];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [ 'admin_post_perfchk_save_settings' ];
+
+// The config gives every context the administrator's cookies; these start with none.
+const LOGGED_OUT = { storageState: { cookies: [], origins: [] } };
 
 function wpOption( name: string ): string {
 	return wpCli( `option get ${ name }` ).trim();
@@ -47,22 +49,24 @@ test.describe( 'Org pain suite: our entry points', () => {
 		const settings = `${ base }/wp-json/performant-checkout-test/v1/settings`;
 		const post = `${ base }/wp-admin/admin-post.php`;
 		const form = ( nonce: string ) => ( { action: 'perfchk_save_settings', _wpnonce: nonce, schedule: 'weekly', alert_email: 'x@example.com' } );
-		const before = wpOption( 'perfchk_schedule' );
+		wpCli( 'option update perfchk_schedule off' );
 
-		const anonymous = await request.newContext();
+		const anonymous = await request.newContext( LOGGED_OUT );
 		expect( ( await anonymous.post( settings, { data: { schedule: 'weekly' } } ) ).status(), 'REST, anonymous' ).toBe( 401 );
-		expect( ( await anonymous.post( post, { form: form( 'x' ), maxRedirects: 0 } ) ).status(), 'admin-post, anonymous' ).not.toBe( 302 );
+		// wp-admin/admin-post.php: a logged-out request for an action with no admin_post_nopriv_ hook ends in wp_die( '', 400 ).
+		expect( ( await anonymous.post( post, { form: form( 'x' ), maxRedirects: 0 } ) ).status(), 'admin-post, anonymous' ).toBe( 400 );
+		expect( wpOption( 'perfchk_schedule' ), 'anonymous admin-post changed nothing' ).toBe( 'off' );
 		await anonymous.dispose();
 
 		expect( ( await page.request.post( post, { form: form( 'wrong' ) } ) ).status(), 'admin-post, bad nonce' ).toBe( 403 );
 
 		await requestUtils.createUser( { username: 'perfchk_sub', email: 'perfchk_sub@example.com', password: 'password', roles: [ 'subscriber' ] } ).catch( () => undefined );
-		const sub = await request.newContext();
+		const sub = await request.newContext( LOGGED_OUT );
 		await sub.post( `${ base }/wp-login.php`, { form: { log: 'perfchk_sub', pwd: 'password', 'wp-submit': 'Log In' } } );
 		const probe = ( await ( await sub.get( `${ base }/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=perfchk_settings` ) ).json() ) as Probe;
 		expect( ( await sub.post( post, { form: form( probe.nonce ) } ) ).status(), 'admin-post, subscriber' ).toBe( 403 );
 		await sub.dispose();
 
-		expect( wpOption( 'perfchk_schedule' ), 'nothing changed' ).toBe( before );
+		expect( wpOption( 'perfchk_schedule' ), 'nothing changed' ).toBe( 'off' );
 	} );
 } );
