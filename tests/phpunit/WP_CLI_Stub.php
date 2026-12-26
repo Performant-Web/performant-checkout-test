@@ -1,7 +1,7 @@
 <?php
 /**
- * A stand-in for WP-CLI's WP_CLI class, so the command code runs under PHPUnit. Loaded only by CliTest;
- * never loaded in a real site, where WP-CLI defines the class itself.
+ * A stand-in for WP-CLI's WP_CLI class, so the command code runs under PHPUnit. Loaded by the test
+ * bootstrap, before the plugin boots; never loaded in a real site, where WP-CLI defines the class itself.
  *
  * @package Performant\CheckoutTest
  */

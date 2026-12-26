@@ -20,6 +20,10 @@ define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', dirname( __DIR__, 2 ) . '/vendor/yoas
 
 require_once $perfchk_tests_dir . '/includes/functions.php';
 
+// Before the plugin boots: Cli::register() runs on plugins_loaded, and without the stand-in
+// a broken guard there would crash the whole suite instead of failing CliTest's own test.
+require_once __DIR__ . '/WP_CLI_Stub.php';
+
 // WooCommerce, when the site has it (bin/dev up with WOOCOMMERCE=on); its tests skip without it.
 $perfchk_woocommerce = dirname( __DIR__, 3 ) . '/woocommerce/woocommerce.php';
 
