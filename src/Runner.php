@@ -47,14 +47,43 @@ final class Runner {
 	private $now;
 
 	/**
+	 * Tells whether WooCommerce is still active, read from the database. Asked only after a failed run.
+	 *
+	 * @var callable
+	 */
+	private $wc_still_active;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param callable|null $wc_active Returns bool; default checks for WooCommerce.
-	 * @param callable|null $now       Returns float seconds; default microtime( true ).
+	 * @param callable|null $wc_active        Returns bool; default checks for WooCommerce.
+	 * @param callable|null $now              Returns float seconds; default microtime( true ).
+	 * @param callable|null $wc_still_active  Returns bool; default reads active_plugins from the database.
 	 */
-	public function __construct( ?callable $wc_active = null, ?callable $now = null ) {
-		$this->wc_active = $wc_active ?? static fn(): bool => class_exists( 'WooCommerce' );
-		$this->now       = $now ?? static fn(): float => microtime( true );
+	public function __construct( ?callable $wc_active = null, ?callable $now = null, ?callable $wc_still_active = null ) {
+		$this->wc_active       = $wc_active ?? static fn(): bool => class_exists( 'WooCommerce' );
+		$this->now             = $now ?? static fn(): float => microtime( true );
+		$this->wc_still_active = $wc_still_active ?? static fn(): bool => self::woo_still_active();
+	}
+
+	/**
+	 * Whether WooCommerce is active now. The options are re-read because the cache may hold the value from the start of the run.
+	 */
+	private static function woo_still_active(): bool {
+		if ( ! defined( 'WC_PLUGIN_FILE' ) ) {
+			return false;
+		}
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'active_plugins', 'options' );
+		$basename = plugin_basename( WC_PLUGIN_FILE );
+		if ( in_array( $basename, (array) get_option( 'active_plugins', array() ), true ) ) {
+			return true;
+		}
+		if ( ! is_multisite() ) {
+			return false;
+		}
+		wp_cache_delete( 'active_sitewide_plugins', 'site-options' );
+		return isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ $basename ] );
 	}
 
 	/**
@@ -84,6 +113,11 @@ final class Runner {
 		} finally {
 			Token::revoke();
 			delete_transient( self::LOCK );
+		}
+		// A run that lost WooCommerce part-way is not a site failure: skip it so no alert goes out.
+		if ( in_array( $status, array( 'fail', 'blocked' ), true ) && ! ( $this->wc_still_active )() ) {
+			$status = 'skipped';
+			$cause  = 'WooCommerce was deactivated during the run';
 		}
 		return $this->finish( $this->row( $trigger, $started, $status, $cause, $this->complete( $lines ) ) );
 	}
@@ -234,7 +268,7 @@ final class Runner {
 			'trigger'    => $trigger,
 			'status'     => $status,
 			'cause'      => $cause,
-			'fix'        => $this->first_fix( $steps ),
+			'fix'        => 'skipped' === $status ? '' : $this->first_fix( $steps ),
 			'ms'         => array_sum( array_column( $steps, 'ms' ) ),
 			'steps'      => $steps,
 		);

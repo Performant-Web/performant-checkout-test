@@ -104,6 +104,7 @@ v0.1 is the smallest useful version, all free.
    - [ ] Given WooCommerce is active and the hidden product exists, when a run starts, then it records one result row with each step's status (pass, fail, blocked, skipped) and its time in ms.
    - [ ] Given a run is already in progress, when another starts, then it records "skipped: already running" and does nothing else.
    - [ ] Given WooCommerce is inactive, when the schedule fires, then the result is "skipped: WooCommerce is not active" and no error is logged.
+   - [ ] Given a step fails or is blocked and WooCommerce is no longer active, then the result is "skipped: WooCommerce was deactivated during the run", the lines stay as recorded, and no alert is sent. A passing run does not check.
    - [ ] Given the schedule is off, when time passes, then no run happens; "Run now" still works.
 2. **F2 Detect a broken step:** a step fails → the run stops → the cause is recorded.
    - [ ] Given the shipping methods are removed for the test address, when a run happens, then the step "shipping rates" fails with "No shipping rates returned" and the later steps are marked "not reached".

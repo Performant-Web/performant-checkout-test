@@ -50,8 +50,13 @@ class RunnerTest extends WP_UnitTestCase {
 		++$this->fired;
 	}
 
+	/**
+	 * A runner that believes WooCommerce is active throughout, so failures keep their own status.
+	 *
+	 * @param callable|null $now Clock seam, or null for the real one.
+	 */
 	private function runner( ?callable $now = null ): Runner {
-		return new Runner( static fn() => true, $now );
+		return new Runner( static fn() => true, $now, static fn() => true );
 	}
 
 	private function status_of( array $row, string $key ): string {

@@ -229,4 +229,39 @@ class StepsOrderTest extends WP_UnitTestCase {
 		$lines                   = ( new ThankYou() )->run( $ctx );
 		$this->assertSame( 'fail', $lines[0]['status'] );
 	}
+
+	/** A store with coupons on and one published coupon: the test order must still carry none. */
+	private function store_with_a_coupon(): void {
+		update_option( 'woocommerce_enable_coupons', 'yes' );
+		$coupon = new \WC_Coupon();
+		$coupon->set_code( 'SAVE10' );
+		$coupon->set_discount_type( 'percent' );
+		$coupon->set_amount( 10 );
+		$coupon->save();
+		$this->assertNotEmpty( wc_get_coupon_id_by_code( 'SAVE10' ) );
+	}
+
+	public function test_block_order_sends_no_coupon_when_the_store_has_one() {
+		$this->store_with_a_coupon();
+		$this->routes = array(
+			'POST wc/store/v1/checkout' => $this->answer( 400, '{"message":"x"}' ),
+		);
+		( new Order() )->run( $this->ctx( true ) );
+
+		$body = $this->posted();
+		$this->assertArrayNotHasKey( 'coupons', $body );
+		$this->assertArrayNotHasKey( 'coupon_code', $body );
+	}
+
+	public function test_classic_order_sends_no_coupon_when_the_store_has_one() {
+		$this->store_with_a_coupon();
+		$this->routes = array(
+			'POST wc-ajax=checkout' => $this->answer( 200, $this->classic_failure( '<ul><li>x</li></ul>' ) ),
+		);
+		( new Order() )->run( $this->ctx( false ) );
+
+		$body = $this->posted();
+		$this->assertArrayNotHasKey( 'coupon_code', $body );
+		$this->assertArrayNotHasKey( 'coupons', $body );
+	}
 }
