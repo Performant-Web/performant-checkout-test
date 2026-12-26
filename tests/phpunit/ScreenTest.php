@@ -8,6 +8,7 @@
 namespace Performant\CheckoutTest\Tests;
 
 use Performant\CheckoutTest\Admin\Screen;
+use Performant\CheckoutTest\Paths;
 use Performant\CheckoutTest\Store;
 use WP_UnitTestCase;
 
@@ -220,5 +221,97 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="perfchk-diagnostics-text"', $html );
 		$this->assertStringContainsString( '&lt;/textarea&gt;&lt;script&gt;', $html );
 		$this->assertStringNotContainsString( '</textarea><script>', $html );
+	}
+
+	public function tear_down() {
+		remove_all_filters( 'perfchk_addresses' );
+		Paths::reset();
+		parent::tear_down();
+	}
+
+	private function list_addresses( array $addresses ): void {
+		add_filter( 'perfchk_addresses', static fn() => $addresses );
+		Paths::reset();
+	}
+
+	public function test_without_addresses_there_is_no_picker_and_no_path_column() {
+		Paths::reset();
+		$html = $this->render_one_row( array( 'status' => 'pass' ) );
+		$this->assertStringNotContainsString( 'id="perfchk-path"', $html );
+		$this->assertStringNotContainsString( '<th>Path</th>', $html );
+	}
+
+	public function test_picker_lists_paths_in_order_and_one_note_names_the_dropped_entry() {
+		$this->list_addresses(
+			array(
+				'Berlin'  => array( 'country' => 'DE' ),
+				'Nowhere' => array( 'city' => 'x' ),
+			)
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( '<label for="perfchk-path">Path</label>', $html );
+		$default = strpos( $html, '>Default</option>' );
+		$digital = strpos( $html, '>Digital (no shipping)</option>' );
+		$berlin  = strpos( $html, '>Berlin</option>' );
+		$this->assertNotFalse( $default );
+		$this->assertLessThan( $digital, $default );
+		$this->assertLessThan( $berlin, $digital );
+		$this->assertSame( 1, substr_count( $html, 'notice notice-warning inline' ) );
+		$this->assertStringContainsString( 'Test address &quot;Nowhere&quot; was left out', $html );
+	}
+
+	public function test_path_column_shows_only_with_a_non_default_row() {
+		$row = array(
+			'status'     => 'pass',
+			'path'       => 'default',
+			'started_at' => 1000,
+			'trigger'    => 'manual',
+			'ms'         => 1000,
+			'steps'      => array(),
+		);
+		Store::add_result( $row );
+		$this->assertStringNotContainsString( '<th>Path</th>', $this->render() );
+		Store::add_result(
+			array(
+				'path'       => 'eu',
+				'path_label' => 'EU',
+				'started_at' => 2000,
+			) + $row
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( '<th>Path</th>', $html );
+		$this->assertSame( 1, substr_count( $html, '<td>EU</td>' ) );
+		$this->assertSame( 1, substr_count( $html, '<td>Run now</td><td></td><td>Passed</td>' ) );
+		$this->assertStringContainsString( 'Path: EU', $html );
+	}
+
+	public function test_30_results_and_5_paths_render_in_15_queries_or_fewer() {
+		$this->list_addresses(
+			array(
+				'A' => array( 'country' => 'DE' ),
+				'B' => array( 'country' => 'FR' ),
+				'C' => array( 'country' => 'ES' ),
+			)
+		);
+		for ( $t = 1000; $t < 1030; $t++ ) {
+			Store::add_result(
+				array(
+					'started_at' => $t,
+					'trigger'    => 'manual',
+					'status'     => 'pass',
+					'path'       => 0 === $t % 2 ? 'a' : 'default',
+					'path_label' => 'A',
+					'ms'         => 1500,
+					'steps'      => array(),
+				)
+			);
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		global $wpdb;
+		$before = $wpdb->num_queries;
+		ob_start();
+		Screen::render();
+		ob_get_clean();
+		$this->assertLessThanOrEqual( 15, $wpdb->num_queries - $before );
 	}
 }

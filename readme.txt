@@ -21,6 +21,7 @@ Extra paths run only when asked (in REST, or with `wp checkout-test run --path=<
 = 0.1.0 =
 * In development.
 * A run can take a path: the default path, the digital path, or a test address added with the `perfchk_addresses` filter. REST `POST /run` takes `path` (an unknown path is a 400 and nothing runs); WP-CLI `run` takes `--path`, and `results` lists each row's path.
+* The Checkout Test screen has a Path picker next to Run now when `perfchk_addresses` lists a valid address, a Path column when a shown result took another path, the path in the status header, and a warning for each listed address that was left out.
 * If WooCommerce is deactivated during a run, the run is recorded as skipped ("WooCommerce was deactivated during the run") and no failure alert is sent.
 * A checkout that needs a logged-in customer (guest checkout off, or a login form in place of the checkout) is reported as blocked with its cause and fix, not as a failure. The test never logs in or creates an account.
 * Settings have a "Keep data" choice, off by default. It is saved now; uninstall does not use it yet, so deleting the plugin still removes everything.

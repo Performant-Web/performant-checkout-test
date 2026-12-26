@@ -7,6 +7,7 @@
 
 namespace Performant\CheckoutTest\Admin;
 
+use Performant\CheckoutTest\Paths;
 use Performant\CheckoutTest\Schedule;
 use Performant\CheckoutTest\Store;
 
@@ -92,13 +93,91 @@ final class Screen {
 		self::status_header( $results[0] ?? array() );
 		self::alert_error_notice();
 		self::settings_form();
+		self::path_notes();
 		echo '<div id="perfchk-error"></div>';
-		echo '<p><button type="button" class="button button-primary" id="perfchk-run">' . esc_html__( 'Run now', 'performant-checkout-test' ) . '</button> ';
+		echo '<p>';
+		self::path_picker();
+		echo '<button type="button" class="button button-primary" id="perfchk-run">' . esc_html__( 'Run now', 'performant-checkout-test' ) . '</button> ';
 		echo '<span id="perfchk-progress" aria-live="polite"></span></p>';
 		echo '<p id="perfchk-empty"' . ( $results ? ' hidden' : '' ) . '>' . esc_html__( 'No test has run yet.', 'performant-checkout-test' ) . '</p>';
 		self::table( $results );
 		self::diagnostics();
 		echo '</div>';
+	}
+
+	/**
+	 * One warning for the perfchk_addresses entries that were dropped (F9), on our screen only.
+	 */
+	private static function path_notes(): void {
+		$notes = Paths::notes();
+		if ( ! $notes ) {
+			return;
+		}
+		echo '<div class="notice notice-warning inline">';
+		foreach ( $notes as $note ) {
+			echo '<p>' . esc_html( $note ) . '</p>';
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * The path picker, only when a valid test address is listed (F9, F10). Nothing is remembered.
+	 */
+	private static function path_picker(): void {
+		if ( ! Paths::has_extra() ) {
+			return;
+		}
+		echo '<label for="perfchk-path">' . esc_html__( 'Path', 'performant-checkout-test' ) . '</label> <select id="perfchk-path">';
+		foreach ( Paths::all() as $path ) {
+			$label = self::path_option_label( $path );
+			echo '<option value="' . esc_attr( $path['id'] ) . '">' . esc_html( $label ) . '</option>';
+		}
+		echo '</select> ';
+	}
+
+	/**
+	 * The picker's text for a path.
+	 *
+	 * @param array{id: string, label: string} $path A path row.
+	 */
+	private static function path_option_label( array $path ): string {
+		if ( Paths::DEFAULT_ID === $path['id'] ) {
+			return __( 'Default', 'performant-checkout-test' );
+		}
+		if ( Paths::DIGITAL_ID === $path['id'] ) {
+			return __( 'Digital (no shipping)', 'performant-checkout-test' );
+		}
+		return $path['label'];
+	}
+
+	/**
+	 * What a result row shows as its path: empty for default, else Digital or the stored label.
+	 *
+	 * @param array<string, mixed> $row Result row.
+	 */
+	private static function row_path( array $row ): string {
+		$id = (string) ( $row['path'] ?? Paths::DEFAULT_ID );
+		if ( Paths::DEFAULT_ID === $id || '' === $id ) {
+			return '';
+		}
+		if ( Paths::DIGITAL_ID === $id ) {
+			return __( 'Digital', 'performant-checkout-test' );
+		}
+		return (string) ( $row['path_label'] ?? $id );
+	}
+
+	/**
+	 * Whether any shown row took a path other than default (then the Path column shows).
+	 *
+	 * @param array<int, array<string, mixed>> $results Rows.
+	 */
+	private static function has_path_column( array $results ): bool {
+		foreach ( $results as $row ) {
+			if ( '' !== self::row_path( $row ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -166,7 +245,7 @@ final class Screen {
 		$date = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) ( $row['started_at'] ?? 0 ) );
 		if ( 'pass' === $status ) {
 			/* translators: %s: date and time. */
-			$text = sprintf( __( 'The last test passed on %s. Every step worked.', 'performant-checkout-test' ), $date );
+			$text = sprintf( __( 'The last test passed on %s. Every step worked.', 'performant-checkout-test' ), $date ) . self::path_suffix( $row );
 			echo '<div class="notice notice-success inline"><p>' . esc_html( $text ) . '</p></div>';
 			return;
 		}
@@ -192,6 +271,7 @@ final class Screen {
 			/* translators: %s: cause. */
 			$text = sprintf( __( 'The last test was skipped: %s', 'performant-checkout-test' ), $cause );
 		}
+		$text .= self::path_suffix( $row );
 		$class = 'fail' === $status ? 'notice-error' : 'notice-warning';
 		echo '<div class="notice ' . esc_attr( $class ) . ' inline"><p>' . esc_html( $text ) . '</p>';
 		if ( '' !== $fix ) {
@@ -199,6 +279,17 @@ final class Screen {
 		}
 		$url = 'https://performantweb.com/guides/checkout-test/' . ( '' !== $key ? '#' . rawurlencode( $key ) : '' );
 		echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Learn more', 'performant-checkout-test' ) . '</a></p></div>';
+	}
+
+	/**
+	 * " Path: <label>" for a non-default row, else nothing.
+	 *
+	 * @param array<string, mixed> $row Result row.
+	 */
+	private static function path_suffix( array $row ): string {
+		$path = self::row_path( $row );
+		/* translators: %s: path name. */
+		return '' === $path ? '' : ' ' . sprintf( __( 'Path: %s', 'performant-checkout-test' ), $path );
 	}
 
 	/**
@@ -273,14 +364,15 @@ final class Screen {
 	 * @param array<int, array<string, mixed>> $results Rows, newest first.
 	 */
 	private static function table( array $results ): void {
+		$with_path = self::has_path_column( $results );
 		echo '<table class="widefat striped" id="perfchk-results"' . ( $results ? '' : ' hidden' ) . '><thead><tr>';
-		foreach ( self::headers() as $head ) {
+		foreach ( self::headers( $with_path ) as $head ) {
 			echo '<th>' . esc_html( $head ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $results as $row ) {
 			echo '<tr>';
-			foreach ( self::cells( $row ) as $cell ) {
+			foreach ( self::cells( $row, $with_path ) as $cell ) {
 				echo '<td>' . esc_html( $cell ) . '</td>';
 			}
 			echo '</tr>';
@@ -291,17 +383,24 @@ final class Screen {
 	/**
 	 * The table headers, translated (escaped when printed).
 	 *
+	 * @param bool $with_path Whether the table has the Path column.
 	 * @return string[]
 	 */
-	private static function headers(): array {
-		return array(
-			__( 'Date', 'performant-checkout-test' ),
-			__( 'Trigger', 'performant-checkout-test' ),
-			__( 'Result', 'performant-checkout-test' ),
-			__( 'Step', 'performant-checkout-test' ),
-			__( 'Cause', 'performant-checkout-test' ),
-			__( 'Fix', 'performant-checkout-test' ),
-			__( 'Time', 'performant-checkout-test' ),
+	private static function headers( bool $with_path ): array {
+		$path = $with_path ? array( __( 'Path', 'performant-checkout-test' ) ) : array();
+		return array_merge(
+			array(
+				__( 'Date', 'performant-checkout-test' ),
+				__( 'Trigger', 'performant-checkout-test' ),
+			),
+			$path,
+			array(
+				__( 'Result', 'performant-checkout-test' ),
+				__( 'Step', 'performant-checkout-test' ),
+				__( 'Cause', 'performant-checkout-test' ),
+				__( 'Fix', 'performant-checkout-test' ),
+				__( 'Time', 'performant-checkout-test' ),
+			)
 		);
 	}
 
@@ -349,10 +448,11 @@ final class Screen {
 	/**
 	 * The cell texts of one row.
 	 *
-	 * @param array<string, mixed> $row Result row.
+	 * @param array<string, mixed> $row       Result row.
+	 * @param bool                 $with_path Whether the table has the Path column.
 	 * @return string[]
 	 */
-	private static function cells( array $row ): array {
+	private static function cells( array $row, bool $with_path ): array {
 		$step = '';
 		foreach ( (array) ( $row['steps'] ?? array() ) as $line ) {
 			if ( is_array( $line ) && 'pass' !== ( $line['status'] ?? '' ) && 'not_reached' !== ( $line['status'] ?? '' ) ) {
@@ -361,14 +461,22 @@ final class Screen {
 			}
 		}
 		$trigger = 'schedule' === ( $row['trigger'] ?? '' ) ? __( 'Schedule', 'performant-checkout-test' ) : __( 'Run now', 'performant-checkout-test' );
-		return array(
+		$cells   = array(
 			(string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) ( $row['started_at'] ?? 0 ) ),
 			$trigger,
-			self::status_label( (string) ( $row['status'] ?? '' ) ),
-			$step,
-			(string) ( $row['cause'] ?? '' ),
-			(string) ( $row['fix'] ?? '' ),
-			(string) round( (int) ( $row['ms'] ?? 0 ) / 1000, 1 ) . ' s',
+		);
+		if ( $with_path ) {
+			$cells[] = self::row_path( $row );
+		}
+		return array_merge(
+			$cells,
+			array(
+				self::status_label( (string) ( $row['status'] ?? '' ) ),
+				$step,
+				(string) ( $row['cause'] ?? '' ),
+				(string) ( $row['fix'] ?? '' ),
+				(string) round( (int) ( $row['ms'] ?? 0 ) / 1000, 1 ) . ' s',
+			)
 		);
 	}
 }
