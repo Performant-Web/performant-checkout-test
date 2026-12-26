@@ -24,6 +24,7 @@ final class Plugin {
 		'Alert',
 		'Admin\\Screen',
 		'Admin\\Rest',
+		'Admin\\Diagnostics',
 		'Hooks\\ActivityLog',
 		'Cli',
 	);

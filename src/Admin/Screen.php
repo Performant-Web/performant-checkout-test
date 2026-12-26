@@ -74,6 +74,7 @@ final class Screen {
 				'steps'   => self::step_labels(),
 				'saved'   => __( 'Settings saved.', 'performant-checkout-test' ),
 				'saveNow' => __( 'Save settings', 'performant-checkout-test' ),
+				'copied'  => __( 'Copied.', 'performant-checkout-test' ),
 			)
 		);
 	}
@@ -97,7 +98,19 @@ final class Screen {
 		echo '<span id="perfchk-progress" aria-live="polite"></span></p>';
 		echo '<p id="perfchk-empty"' . ( $results ? ' hidden' : '' ) . '>' . esc_html__( 'No test has run yet.', 'performant-checkout-test' ) . '</p>';
 		self::table( $results );
+		self::diagnostics();
 		echo '</div>';
+	}
+
+	/**
+	 * The Copy diagnostics section: a read-only textarea (works without JS) and a button JS reveals.
+	 */
+	private static function diagnostics(): void {
+		echo '<details id="perfchk-diagnostics"><summary>' . esc_html__( 'Diagnostics for support', 'performant-checkout-test' ) . '</summary>';
+		echo '<p><label for="perfchk-diagnostics-text" class="screen-reader-text">' . esc_html__( 'Diagnostics', 'performant-checkout-test' ) . '</label>';
+		echo '<textarea id="perfchk-diagnostics-text" class="large-text code" rows="14" readonly>' . esc_textarea( Diagnostics::text() ) . '</textarea></p>';
+		echo '<p><button type="button" class="button" id="perfchk-copy" hidden>' . esc_html__( 'Copy diagnostics', 'performant-checkout-test' ) . '</button> ';
+		echo '<span id="perfchk-copied" aria-live="polite"></span></p></details>';
 	}
 
 	/**
