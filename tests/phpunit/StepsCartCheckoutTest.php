@@ -176,6 +176,39 @@ class StepsCartCheckoutTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Site visibility', $lines[0]['fix'] );
 	}
 
+	public function test_guest_checkout_off_is_blocked_without_a_request() {
+		update_option( 'woocommerce_enable_guest_checkout', 'no' );
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			function ( $pre ) use ( &$requests ) {
+				++$requests;
+				return $pre;
+			},
+			1
+		);
+		$lines = ( new Checkout() )->run( $this->ctx() );
+		$this->assertSame( 0, $requests );
+		$this->assertSame( 'blocked', $lines[0]['status'] );
+		$this->assertSame( 'The checkout needs a logged-in customer (guest checkout is off)', $lines[0]['cause'] );
+		$this->assertSame( 'Allow guest checkout (WooCommerce → Settings → Accounts & Privacy) so the test can place an order, or leave the schedule off.', $lines[0]['fix'] );
+	}
+
+	public function test_checkout_showing_a_login_form_is_blocked() {
+		$this->routes[ wc_get_page_permalink( 'checkout' ) ] = $this->answer( 200, '<form class="woocommerce-form woocommerce-form-login login" method="post">' );
+		$lines = ( new Checkout() )->run( $this->ctx() );
+		$this->assertSame( 'blocked', $lines[0]['status'] );
+		$this->assertSame( 'The checkout page asks the customer to log in', $lines[0]['cause'] );
+		$this->assertStringContainsString( 'Allow guest checkout', $lines[0]['fix'] );
+	}
+
+	public function test_classic_checkout_with_login_toggle_still_passes() {
+		update_option( 'woocommerce_enable_guest_checkout', 'yes' );
+		$this->routes[ wc_get_page_permalink( 'checkout' ) ] = $this->answer( 200, '<div class="woocommerce-form-login-toggle"></div><input id="woocommerce-process-checkout-nonce">' );
+		$lines = ( new Checkout() )->run( $this->ctx() );
+		$this->assertSame( 'pass', $lines[0]['status'] );
+	}
+
 	public function test_no_checkout_page_names_the_setting() {
 		update_option( 'woocommerce_checkout_page_id', 0 );
 		$lines = ( new Checkout() )->run( $this->ctx() );
