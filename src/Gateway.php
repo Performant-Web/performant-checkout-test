@@ -30,6 +30,7 @@ final class Gateway {
 		add_action( 'woocommerce_checkout_create_order', array( self::class, 'mark_order' ) );
 		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( self::class, 'mark_order' ) );
 		add_filter( 'perfchk_is_test_order', array( self::class, 'is_test_order' ), 10, 2 );
+		add_filter( 'perfchk_skip_hook', array( self::class, 'skip_hook' ), 10, 3 );
 	}
 
 	/**
@@ -98,5 +99,35 @@ final class Gateway {
 			return true;
 		}
 		return (bool) $is_test;
+	}
+
+	/**
+	 * Answer the perfchk_skip_hook filter: true when the order is the plugin's test order.
+	 *
+	 * Another plugin calls this at the top of an order-hook callback and returns early on true:
+	 *
+	 *     if ( apply_filters( 'perfchk_skip_hook', false, 'woocommerce_order_status_changed', $order ) ) {
+	 *         return;
+	 *     }
+	 *
+	 * A WC_Order object costs no query; an order ID costs one wc_get_order().
+	 *
+	 * @param mixed  $skip      Current answer; a true is never turned back to false.
+	 * @param string $hook_name The hook the caller is about to handle.
+	 * @param mixed  $order     A WC_Order or an order ID.
+	 * @return bool
+	 */
+	public static function skip_hook( $skip, $hook_name = '', $order = null ): bool {
+		unset( $hook_name );
+		if ( $skip ) {
+			return true;
+		}
+		if ( is_numeric( $order ) && function_exists( 'wc_get_order' ) ) {
+			$order = wc_get_order( (int) $order );
+		}
+		if ( ! $order instanceof \WC_Order ) {
+			return false;
+		}
+		return self::STATUS === 'wc-' . $order->get_status( 'edit' ) || '1' === (string) $order->get_meta( self::ORDER_META );
 	}
 }
