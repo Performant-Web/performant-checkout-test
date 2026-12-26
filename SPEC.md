@@ -72,7 +72,7 @@ How these were chosen: the name says what it does (NAMING.md; "for WooCommerce" 
 Each gets a test in §12, on top of STANDARDS.md §1.
 
 1. **No real charge, ever.** The test gateway never contacts a processor and is unavailable to a real shopper (a request without the run's one-time token cannot see or pick it).
-2. **No change to a real product's stock.** The test uses only its own hidden virtual product.
+2. **No change to a real product's stock.** The test uses only its own hidden product (no stock management).
 3. **No email to a customer, and none to the owner from the test order.** WooCommerce mails for the test order are blocked during the run. The one alert email is ours, after the run.
 4. **No test order in reports.** An order is deleted when the run ends; any left behind is hidden from WooCommerce Analytics and swept within a day.
 5. **No order number consumed.** The test order is created outside any order-number sequence (§9, §11).
@@ -90,7 +90,7 @@ v0.1 is the smallest useful version, all free.
 | One scheduled run (off, daily, weekly) and "Run now" | Yes |
 | Steps: add to cart, cart page, checkout page, shipping rates, order created, thank-you page | Yes |
 | Classic and block checkout (block via the Store API) | Yes |
-| Test-only gateway, hidden virtual product, mail block, delete after run, daily sweeper | Yes |
+| Test-only gateway, hidden test product, mail block, delete after run, daily sweeper | Yes |
 | Email alert to one address when a step fails (and one when it recovers) | Yes |
 | A "blocked" result (cache, firewall, bot protection) kept apart from "failed" | Yes |
 | Last 30 results on the screen, with cause and fix | Yes |
@@ -139,13 +139,13 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | 1 | `Runner` | Runs the steps in order for one run; lock; time limit | Steps, Store |
 | 2 | `Steps\Cart` | Add the test product to a session cart; cart page | Loopback |
 | 3 | `Steps\Checkout` | Load the checkout page (classic and block) | Loopback |
-| 4 | `Steps\Shipping` | Request shipping rates for the test address | Loopback, Store API |
+| 4 | `Steps\Shipping` | Request shipping rates for the test address, select the first; `skipped` "The store does not ship" when shipping is disabled | Loopback, Store API |
 | 5 | `Steps\Order` | Create the order through the Store API / checkout, with the test gateway | Gateway, Product |
 | 6 | `Steps\ThankYou` | Fetch the order-received page; expect 200 | Loopback |
 | 7 | `Loopback` | Own-address request with a cookie jar and the run token; classifies answers (pass, fail, blocked) | none |
 | 8 | `Gateway` | `performant_test` gateway, visible only while a token is valid | Token |
 | 9 | `Token` | One-time token, 5-minute expiry | none |
-| 10 | `Product` | Creates and finds the hidden virtual product (no stock management, not in catalog, search, feeds or sitemaps) | none |
+| 10 | `Product` | Creates and finds the hidden product (not virtual, so the cart needs shipping; weight 0, no stock management, not in catalog, search, feeds or sitemaps) | none |
 | 11 | `MailGuard` | Blocks WooCommerce emails and `wp_mail` for the flagged order during the run | Token |
 | 12 | `Cleanup` | Deletes the order after the run; daily sweeper for leftovers older than a day; Analytics exclusion | Store |
 | 13 | `Schedule` | Registers the daily/weekly event via C5 | Runner |
