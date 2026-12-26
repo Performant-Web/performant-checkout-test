@@ -11,6 +11,10 @@
 			const area = document.getElementById( 'perfchk-diagnostics-text' );
 			window.navigator.clipboard.writeText( area.value ).then( function () {
 				document.getElementById( 'perfchk-copied' ).textContent = text.copied;
+			} ).catch( function () {
+				// A refused write leaves the text one select-all away: the textarea is the fallback (issue #37).
+				area.focus();
+				area.select();
 			} );
 		} );
 	}

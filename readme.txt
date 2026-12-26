@@ -25,3 +25,4 @@ Performant Checkout Test is in development and not yet released.
 * The Checkout Test screen shows results and steps in plain words, and always starts from the empty state in its tests.
 * With alerts on, the owner gets one plain-text email when a run fails or is blocked, none while it keeps failing, and one when it works again. A mail that could not be sent is recorded for the screen.
 * The Checkout Test screen opens with a status header (green, amber or red) for the last result, with the cause, a fix and a Learn more link, and says when the alert email could not be sent.
+* The Checkout Test screen has a "Diagnostics for support" block with a Copy diagnostics button, and the same facts (without results) are in Tools → Site Health → Info.
