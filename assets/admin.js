@@ -112,7 +112,12 @@
 		button.textContent = text.running;
 		errorBox.replaceChildren();
 		timer = window.setInterval( poll, 2000 );
-		window.wp.apiFetch( { path: '/performant-checkout-test/v1/run', method: 'POST' } )
+		const picker = document.getElementById( 'perfchk-path' );
+		const request = { path: '/performant-checkout-test/v1/run', method: 'POST' };
+		if ( picker ) {
+			request.data = { path: picker.value };
+		}
+		window.wp.apiFetch( request )
 			.then( refreshTable )
 			.catch( function ( error ) {
 				showError( error && error.message ? error.message : '' );
