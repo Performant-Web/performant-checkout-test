@@ -20,6 +20,7 @@ final class Store {
 	public const RESULTS     = 'perfchk_results';
 	public const ALERT_STATE = 'perfchk_alert_state';
 	public const PRODUCT_ID  = 'perfchk_product_id';
+	public const KEEP_DATA   = 'perfchk_keep_data';
 
 	public const SCHEDULES   = array( 'off', 'daily', 'weekly' );
 	public const MAX_RESULTS = 30;
@@ -30,6 +31,13 @@ final class Store {
 	public static function schedule(): string {
 		$value = get_option( self::SCHEDULE, 'off' );
 		return is_string( $value ) && in_array( $value, self::SCHEDULES, true ) ? $value : 'off';
+	}
+
+	/**
+	 * Whether uninstall keeps the results and settings (SPEC §14). Off unless the owner ticks it.
+	 */
+	public static function keep_data(): bool {
+		return '1' === get_option( self::KEEP_DATA, '0' );
 	}
 
 	/**
@@ -147,7 +155,7 @@ final class Store {
 	/**
 	 * Validate and save the settings (F7). On any error nothing is saved.
 	 *
-	 * @param array<string, mixed> $input Keys: schedule, alert_enabled, alert_email.
+	 * @param array<string, mixed> $input Keys: schedule, alert_enabled, alert_email, keep_data. A missing key keeps the stored value.
 	 * @return true|WP_Error
 	 */
 	public static function save_settings( array $input ) {
@@ -163,6 +171,8 @@ final class Store {
 
 		$enabled = array_key_exists( 'alert_enabled', $input ) ? (bool) $input['alert_enabled'] : self::alert()['enabled'];
 
+		$keep = array_key_exists( 'keep_data', $input ) ? (bool) $input['keep_data'] : self::keep_data();
+
 		self::write( self::SCHEDULE, $schedule );
 		self::write(
 			self::ALERT,
@@ -171,6 +181,7 @@ final class Store {
 				'email'   => sanitize_email( $raw_email ),
 			)
 		);
+		self::write( self::KEEP_DATA, $keep ? '1' : '0' );
 		return true;
 	}
 

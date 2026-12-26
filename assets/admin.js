@@ -34,6 +34,7 @@
 					schedule: form.elements.schedule.value,
 					alert_enabled: form.elements.alert_enabled.checked,
 					alert_email: form.elements.alert_email.value,
+					keep_data: form.elements.keep_data.checked,
 				},
 			} ).then( function ( data ) {
 				form.elements.alert_email.value = data.address;
