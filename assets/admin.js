@@ -27,6 +27,22 @@
 				notice.appendChild( p );
 				box.replaceChildren( notice );
 			};
+			const showNext = function ( nextText ) {
+				let line = document.getElementById( 'perfchk-next' );
+				if ( ! nextText ) {
+					if ( line ) {
+						line.remove();
+					}
+					return;
+				}
+				if ( ! line ) {
+					line = document.createElement( 'p' );
+					line.className = 'description';
+					line.id = 'perfchk-next';
+					form.elements.schedule.insertAdjacentElement( 'afterend', line );
+				}
+				line.textContent = nextText;
+			};
 			window.wp.apiFetch( {
 				path: '/performant-checkout-test/v1/settings',
 				method: 'POST',
@@ -38,6 +54,7 @@
 				},
 			} ).then( function ( data ) {
 				form.elements.alert_email.value = data.address;
+				showNext( data.next_text );
 				say( 'success', text.saved );
 			} ).catch( function ( error ) {
 				say( 'error', error && error.message ? error.message : '' );

@@ -92,6 +92,14 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertTrue( Store::alert()['enabled'] );
 	}
 
+	public function test_next_text_is_returned_for_a_schedule_and_null_when_off() {
+		$on = $this->post_settings( 'shop_manager', array( 'schedule' => 'daily' ) )->get_data();
+		$this->assertNotEmpty( $on['next_text'] );
+		$this->assertStringStartsWith( 'Next test:', $on['next_text'] );
+		$off = $this->post_settings( 'shop_manager', array( 'schedule' => 'off' ) )->get_data();
+		$this->assertNull( $off['next_text'] );
+	}
+
 	public function test_keep_data_is_saved_and_returned() {
 		$response = $this->post_settings( 'shop_manager', array( 'keep_data' => true ) );
 		$this->assertSame( 200, $response->get_status() );
