@@ -92,6 +92,18 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertTrue( Store::alert()['enabled'] );
 	}
 
+	public function test_keep_data_is_saved_and_returned() {
+		$response = $this->post_settings( 'shop_manager', array( 'keep_data' => true ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( $response->get_data()['keep_data'] );
+		$this->assertTrue( Store::keep_data() );
+	}
+
+	public function test_an_editor_cannot_save_keep_data() {
+		$this->assertSame( 403, $this->post_settings( 'editor', array( 'keep_data' => true ) )->get_status() );
+		$this->assertFalse( Store::keep_data() );
+	}
+
 	public function test_an_editor_cannot_save_settings() {
 		$this->assertSame( 403, $this->post_settings( 'editor', array( 'schedule' => 'daily' ) )->get_status() );
 		$this->assertSame( 'off', Store::schedule() );

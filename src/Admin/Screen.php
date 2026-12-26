@@ -126,6 +126,8 @@ final class Screen {
 			'schedule'      => isset( $_POST['schedule'] ) ? sanitize_key( wp_unslash( $_POST['schedule'] ) ) : 'off',
 			'alert_enabled' => ! empty( $_POST['alert_enabled'] ),
 			'alert_email'   => isset( $_POST['alert_email'] ) ? sanitize_text_field( wp_unslash( $_POST['alert_email'] ) ) : '',
+			// An unticked box sends nothing, so the form always says whether it is ticked.
+			'keep_data'     => ! empty( $_POST['keep_data'] ),
 		);
 		// phpcs:enable
 		$saved = Store::save_settings( $input );
@@ -246,6 +248,10 @@ final class Screen {
 		echo '<label for="perfchk-email" class="screen-reader-text">' . esc_html__( 'Email address', 'performant-checkout-test' ) . '</label>';
 		echo '<input type="email" name="alert_email" id="perfchk-email" class="regular-text" value="' . esc_attr( Store::alert_address() ) . '">';
 		echo '<p class="description">' . esc_html__( 'One email when a step fails and one when it works again.', 'performant-checkout-test' ) . '</p>';
+		echo '</td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Keep data', 'performant-checkout-test' ) . '</th><td>';
+		echo '<label><input type="checkbox" name="keep_data" value="1" id="perfchk-keep-data"' . checked( Store::keep_data(), true, false ) . '> ' . esc_html__( 'Keep results and settings when the plugin is deleted', 'performant-checkout-test' ) . '</label>';
+		echo '<p class="description">' . esc_html__( 'Test orders and the test product are always removed.', 'performant-checkout-test' ) . '</p>';
 		echo '</td></tr></tbody></table>';
 		echo '<p class="submit"><button type="submit" class="button button-secondary" id="perfchk-save">' . esc_html__( 'Save settings', 'performant-checkout-test' ) . '</button></p>';
 		echo '</form>';

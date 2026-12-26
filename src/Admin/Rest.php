@@ -72,6 +72,7 @@ final class Rest {
 					),
 					'alert_enabled' => array( 'type' => 'boolean' ),
 					'alert_email'   => array( 'type' => 'string' ),
+					'keep_data'     => array( 'type' => 'boolean' ),
 				),
 			)
 		);
@@ -112,7 +113,7 @@ final class Rest {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function settings( WP_REST_Request $request ) {
-		$input = array_intersect_key( $request->get_params(), array_flip( array( 'schedule', 'alert_enabled', 'alert_email' ) ) );
+		$input = array_intersect_key( $request->get_params(), array_flip( array( 'schedule', 'alert_enabled', 'alert_email', 'keep_data' ) ) );
 		$saved = Store::save_settings( $input );
 		if ( is_wp_error( $saved ) ) {
 			return new WP_Error( $saved->get_error_code(), $saved->get_error_message(), array( 'status' => 400 ) );
@@ -127,10 +128,11 @@ final class Rest {
 	 */
 	public static function state(): array {
 		return array(
-			'schedule' => Store::schedule(),
-			'alert'    => Store::alert(),
-			'address'  => Store::alert_address(),
-			'next'     => Schedule::next(),
+			'schedule'  => Store::schedule(),
+			'alert'     => Store::alert(),
+			'address'   => Store::alert_address(),
+			'keep_data' => Store::keep_data(),
+			'next'      => Schedule::next(),
 		);
 	}
 }

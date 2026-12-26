@@ -188,6 +188,13 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Next test:', $html );
 	}
 
+	public function test_keep_data_checkbox_is_unticked_by_default() {
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/<input type="checkbox" name="keep_data"[^>]*>/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/name="keep_data"[^>]*checked/', $html );
+		$this->assertStringContainsString( 'Keep results and settings when the plugin is deleted', $html );
+	}
+
 	public function test_next_test_is_shown_when_daily_is_saved() {
 		Store::save_settings( array( 'schedule' => 'daily' ) );
 		$this->assertStringContainsString( 'Next test:', $this->render() );

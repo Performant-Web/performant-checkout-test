@@ -49,4 +49,21 @@ class SettingsTest extends WP_UnitTestCase {
 		Store::save_settings( array( 'alert_email' => 'me@example.com' ) );
 		$this->assertSame( 'me@example.com', Store::alert_address() );
 	}
+
+	public function test_keep_data_is_off_by_default() {
+		$this->assertFalse( Store::keep_data() );
+	}
+
+	public function test_saving_keep_data_stores_a_flag_with_autoload_off() {
+		$this->assertTrue( Store::save_settings( array( 'keep_data' => true ) ) );
+		$this->assertTrue( Store::keep_data() );
+		$this->assertSame( '1', get_option( Store::KEEP_DATA ) );
+		$this->assertArrayNotHasKey( Store::KEEP_DATA, wp_load_alloptions() );
+	}
+
+	public function test_saving_without_keep_data_keeps_the_stored_value() {
+		Store::save_settings( array( 'keep_data' => true ) );
+		Store::save_settings( array( 'schedule' => 'daily' ) );
+		$this->assertTrue( Store::keep_data() );
+	}
 }
