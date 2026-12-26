@@ -115,3 +115,16 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfchk-security-probe.php'
 	);
 }
+
+/**
+ * The site language (WPLANG option); an empty value is returned as en_US. Core drops a locale with no installed
+ * language pack when the option is saved, so a locale is written past that check: the specs bring their own
+ * test-only translation file instead of downloading a pack.
+ */
+export function siteLanguage( locale?: string ): string {
+	if ( locale !== undefined ) {
+		const value = locale === 'en_US' ? '' : locale;
+		wpCli( `eval 'add_filter( "sanitize_option_WPLANG", static function () { return "${ value }"; } ); update_option( "WPLANG", "${ value }" );'` );
+	}
+	return wpCli( 'option get WPLANG' ).trim() || 'en_US';
+}
