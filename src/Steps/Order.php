@@ -85,7 +85,7 @@ final class Order implements Step {
 	 * @return array{status: string, code: int, ms: int, cause: string, fix: string, body: string, headers: array<string,mixed>}
 	 */
 	private function store_api( Context $ctx ): array {
-		$address  = self::address();
+		$address  = $ctx->address;
 		$shipping = $address;
 		unset( $shipping['email'] );
 		return $ctx->loopback->request(
@@ -115,7 +115,7 @@ final class Order implements Step {
 	 */
 	private function classic( Context $ctx ): array {
 		$fields = array();
-		foreach ( self::address() as $name => $value ) {
+		foreach ( $ctx->address as $name => $value ) {
 			$fields[ 'billing_' . $name ] = $value;
 			if ( 'email' !== $name && 'phone' !== $name ) {
 				$fields[ 'shipping_' . $name ] = $value;

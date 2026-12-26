@@ -21,16 +21,25 @@ final class Token {
 	/**
 	 * The result of the last header check, so one request checks the token once.
 	 *
-	 * @var array{token: string, valid: bool}|null
+	 * @var array{token: string, valid: bool, path: string|null}|null
 	 */
 	private static ?array $memo = null;
 
 	/**
-	 * Make a new token and store its hash, replacing any earlier one.
+	 * Make a new token for a path and store its hash and the path, replacing any earlier one.
+	 *
+	 * @param string $path Path id the run takes.
 	 */
-	public static function issue(): string {
+	public static function issue( string $path = 'default' ): string {
 		$token = bin2hex( random_bytes( 16 ) );
-		set_transient( self::TRANSIENT, self::hash( $token ), self::LIFETIME );
+		set_transient(
+			self::TRANSIENT,
+			array(
+				'hash' => self::hash( $token ),
+				'path' => $path,
+			),
+			self::LIFETIME
+		);
 		self::$memo = null;
 		return $token;
 	}
@@ -44,8 +53,21 @@ final class Token {
 		if ( '' === $token ) {
 			return false;
 		}
+		return null !== self::stored_path( $token );
+	}
+
+	/**
+	 * The path of the stored token when $token matches it; null otherwise. A bare-string hash from before
+	 * paths existed counts as no token (it lives five minutes).
+	 *
+	 * @param string $token Token to check.
+	 */
+	private static function stored_path( string $token ): ?string {
 		$stored = get_transient( self::TRANSIENT );
-		return is_string( $stored ) && '' !== $stored && hash_equals( $stored, self::hash( $token ) );
+		if ( ! is_array( $stored ) || ! is_string( $stored['hash'] ?? null ) || ! is_string( $stored['path'] ?? null ) ) {
+			return null;
+		}
+		return hash_equals( $stored['hash'], self::hash( $token ) ) ? $stored['path'] : null;
 	}
 
 	/**
@@ -69,19 +91,27 @@ final class Token {
 	 * the transient, so real shoppers pay no query for this check.
 	 */
 	public static function request_is_test(): bool {
+		return null !== self::path();
+	}
+
+	/**
+	 * The path of a request whose token is valid; null otherwise. No header, no query.
+	 */
+	public static function path(): ?string {
 		$token = self::from_request();
 		if ( null === $token ) {
-			return false;
+			return null;
 		}
 		if ( null !== self::$memo && hash_equals( self::$memo['token'], $token ) ) {
-			return self::$memo['valid'];
+			return self::$memo['path'];
 		}
-		$valid      = self::is_valid( $token );
+		$path       = '' === $token ? null : self::stored_path( $token );
 		self::$memo = array(
 			'token' => $token,
-			'valid' => $valid,
+			'valid' => null !== $path,
+			'path'  => $path,
 		);
-		return $valid;
+		return $path;
 	}
 
 	/**

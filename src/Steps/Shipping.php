@@ -7,6 +7,8 @@
 
 namespace Performant\CheckoutTest\Steps;
 
+use Performant\CheckoutTest\Paths;
+
 /**
  * Sends the test address to the Store API cart, expects shipping rates back and selects the first one.
  */
@@ -31,7 +33,7 @@ final class Shipping implements Step {
 		if ( 'disabled' === get_option( 'woocommerce_ship_to_countries' ) ) {
 			return array( $this->line( 'skipped', 0, 'The store does not ship' ) );
 		}
-		$address  = Order::address();
+		$address  = $ctx->address;
 		$shipping = $address;
 		unset( $shipping['email'] );
 		$update = $this->post(
@@ -51,7 +53,12 @@ final class Shipping implements Step {
 
 		$package = $this->first_package( $data );
 		if ( '' === $package['rate'] ) {
-			return array( $this->line( 'fail', $ms, 'No shipping rates returned' ) );
+			$cause = 'No shipping rates returned';
+			$label = Paths::get( $ctx->path )['label'] ?? '';
+			if ( 'default' !== $ctx->path && '' !== $label ) {
+				$cause .= ' for "' . $label . '"';
+			}
+			return array( $this->line( 'fail', $ms, $cause ) );
 		}
 		$select = $this->post(
 			$ctx,

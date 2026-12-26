@@ -90,15 +90,20 @@ final class Runner {
 	 * Do one run and return the stored result row.
 	 *
 	 * @param string $trigger manual|schedule.
+	 * @param string $path    Path id; the schedule always runs default (SPEC §7).
 	 * @return array<string, mixed>
 	 */
-	public function run( string $trigger ): array {
+	public function run( string $trigger, string $path = 'default' ): array {
 		$started = (int) time();
+		$known   = Paths::get( $path );
+		if ( null === $known ) {
+			return $this->finish( $this->row( $trigger, $started, 'skipped', 'Unknown path: ' . $path, array(), $path ) );
+		}
 		if ( ! ( $this->wc_active )() ) {
-			return $this->finish( $this->row( $trigger, $started, 'skipped', 'WooCommerce is not active', array() ) );
+			return $this->finish( $this->row( $trigger, $started, 'skipped', 'WooCommerce is not active', array(), $path ) );
 		}
 		if ( false !== get_transient( self::LOCK ) ) {
-			return $this->finish( $this->row( $trigger, $started, 'skipped', 'Already running', array() ) );
+			return $this->finish( $this->row( $trigger, $started, 'skipped', 'Already running', array(), $path ) );
 		}
 		set_transient( self::LOCK, 'starting', self::LOCK_TTL );
 
@@ -106,7 +111,7 @@ final class Runner {
 		$status = 'fail';
 		$cause  = '';
 		try {
-			$ctx                            = new Context( new Loopback( Token::issue() ), Product::ensure() );
+			$ctx                            = new Context( new Loopback( Token::issue( $path ) ), Product::ensure(), $path, $known['address'] ?? array() );
 			list( $status, $cause, $lines ) = $this->run_steps( $ctx );
 		} catch ( Throwable $e ) {
 			$cause = $e->getMessage();
@@ -119,7 +124,7 @@ final class Runner {
 			$status = 'skipped';
 			$cause  = 'WooCommerce was deactivated during the run';
 		}
-		return $this->finish( $this->row( $trigger, $started, $status, $cause, $this->complete( $lines ) ) );
+		return $this->finish( $this->row( $trigger, $started, $status, $cause, $this->complete( $lines ), $path ) );
 	}
 
 	/**
@@ -260,10 +265,11 @@ final class Runner {
 	 * @param string                           $status  Overall status.
 	 * @param string                           $cause   Overall cause.
 	 * @param array<int, array<string, mixed>> $steps   Lines.
+	 * @param string                           $path    Path id.
 	 * @return array<string, mixed>
 	 */
-	private function row( string $trigger, int $started, string $status, string $cause, array $steps ): array {
-		return array(
+	private function row( string $trigger, int $started, string $status, string $cause, array $steps, string $path = 'default' ): array {
+		$row = array(
 			'started_at' => $started,
 			'trigger'    => $trigger,
 			'status'     => $status,
@@ -271,7 +277,12 @@ final class Runner {
 			'fix'        => 'skipped' === $status ? '' : $this->first_fix( $steps ),
 			'ms'         => array_sum( array_column( $steps, 'ms' ) ),
 			'steps'      => $steps,
+			'path'       => $path,
 		);
+		if ( null !== ( Paths::get( $path )['address'] ?? null ) ) {
+			$row['path_label'] = Paths::get( $path )['label'];
+		}
+		return $row;
 	}
 
 	/**

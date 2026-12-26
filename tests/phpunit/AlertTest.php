@@ -186,4 +186,17 @@ class AlertTest extends WP_UnitTestCase {
 		remove_filter( 'pre_wp_mail', '__return_false' );
 		$this->assertSame( 'The site could not send the email.', Store::alert_state()['error']['message'] );
 	}
+
+	public function test_an_extra_path_never_alerts_or_changes_the_episode() {
+		$this->alerts_on();
+		$this->finish( array( 'path' => 'eu' ) + $this->row( 'fail' ) );
+		$this->assertSame( array(), $this->mails );
+		$this->assertNull( Store::alert_state()['step'] );
+
+		$this->finish( $this->row( 'fail' ) );
+		$this->assertCount( 1, $this->mails );
+		$this->finish( array( 'path' => 'eu' ) + $this->row( 'pass' ) );
+		$this->assertCount( 1, $this->mails, 'No recovery mail from an extra path.' );
+		$this->assertSame( 'cart_page', Store::alert_state()['step'] );
+	}
 }
