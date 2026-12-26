@@ -227,7 +227,7 @@ No custom table.
 | §6.5 | integration with an order-number fixture | Counter unchanged |
 | Budgets | perf test, large fixture | Within §10 |
 
-Edge cases to test: no shipping zone; store with only digital products; checkout with a required custom field (reports "checkout needs a field we cannot fill: name it"); logged-in-only checkout; coupons; guest checkout disabled; site behind HTTP basic auth (blocked); loopback disabled by host; very slow checkout; two runs at once; multisite; WooCommerce deactivated mid-run; uninstall with leftover orders.
+Edge cases to test: no shipping zone; store with only digital products; checkout with a required custom field (reports "checkout needs a field we cannot fill: name it"); logged-in-only checkout and guest checkout disabled (both `blocked` at `checkout_page` with the cause and "Allow guest checkout" fix; with guest checkout off no request is made, and the test never logs in or creates an account); coupons; site behind HTTP basic auth (blocked); loopback disabled by host; very slow checkout; two runs at once; multisite; WooCommerce deactivated mid-run; uninstall with leftover orders.
 
 ## 13. Privacy, security and outside connections
 
