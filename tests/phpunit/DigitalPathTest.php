@@ -27,6 +27,13 @@ class DigitalPathTest extends WP_UnitTestCase {
 	private bool $needs = false;
 
 	/**
+	 * How many wp_mail() calls the counter saw.
+	 *
+	 * @var int
+	 */
+	private int $mails = 0;
+
+	/**
 	 * Hidden product used by the tests.
 	 *
 	 * @var \WC_Product_Simple|null
@@ -126,20 +133,35 @@ class DigitalPathTest extends WP_UnitTestCase {
 		$this->assertSame( 'The cart does not need shipping', $lines['shipping_rates']['cause'] );
 	}
 
+	/**
+	 * Count every wp_mail() call and send nothing: returning false stops WordPress from sending.
+	 *
+	 * @param mixed $sent Value so far.
+	 * @return bool
+	 */
+	public function count_mail( $sent ) {
+		unset( $sent );
+		++$this->mails;
+		return false;
+	}
+
 	public function test_the_run_leaves_the_product_stock_mail_and_order_untouched() {
-		$before = get_post( $this->product->get_id() )->post_modified;
-		$meta   = get_post_meta( $this->product->get_id() );
-		$real   = new \WC_Product_Simple();
-		$real->set_manage_stock( true );
-		$real->set_stock_quantity( 7 );
-		$real->save();
+		$id     = $this->product->get_id();
+		$before = get_post( $id )->post_modified;
+		$meta   = get_post_meta( $id );
+		$stock  = array( wc_get_product( $id )->get_manage_stock(), wc_get_product( $id )->get_stock_quantity() );
+		add_filter( 'pre_wp_mail', array( $this, 'count_mail' ), 1 );
 
 		$this->runner()->run( 'manual', 'digital' );
 
-		clean_post_cache( $this->product->get_id() );
-		$this->assertSame( $before, get_post( $this->product->get_id() )->post_modified );
-		$this->assertSame( $meta, get_post_meta( $this->product->get_id() ) );
-		$this->assertSame( 7, wc_get_product( $real->get_id() )->get_stock_quantity() );
+		remove_filter( 'pre_wp_mail', array( $this, 'count_mail' ), 1 );
+		clean_post_cache( $id );
+		$this->assertSame( 0, $this->mails );
+		$this->assertSame( $before, get_post( $id )->post_modified );
+		$this->assertSame( $meta, get_post_meta( $id ) );
+		$this->assertSame( $stock, array( wc_get_product( $id )->get_manage_stock(), wc_get_product( $id )->get_stock_quantity() ) );
+		$this->assertFalse( wc_get_product( $id )->get_manage_stock() );
+		$this->assertNull( wc_get_product( $id )->get_stock_quantity() );
 		$orders = wc_get_orders( array( 'limit' => -1 ) );
 		$this->assertCount( 0, $orders );
 	}
@@ -174,6 +196,23 @@ class DigitalPathTest extends WP_UnitTestCase {
 	public function test_a_cart_that_still_needs_shipping_fails_without_rates() {
 		$this->needs = true;
 		$row         = $this->runner()->run( 'manual', 'digital' );
+
+		$this->assertSame( 'fail', $row['status'] );
+		$this->assertSame( 'digital', $row['path'] );
+		$this->assertSame( 'No shipping rates returned for "Digital"', $row['cause'] );
+	}
+
+	public function test_a_cart_that_needs_shipping_by_its_own_filter_fails_without_rates() {
+		// WooCommerce skips its cart filter unless a shipping method is enabled, so the test store gets one.
+		// The zone is in the test's transaction, so WP_UnitTestCase rolls it back.
+		( new \WC_Shipping_Zone( 0 ) )->add_shipping_method( 'flat_rate' );
+		$this->assertGreaterThan( 0, wc_get_shipping_method_count( true ) );
+		add_filter( 'woocommerce_cart_needs_shipping', '__return_true' );
+		$this->needs = true;
+		$this->request_on( 'digital' );
+		$this->assertTrue( WC()->cart->needs_shipping() );
+
+		$row = $this->runner()->run( 'manual', 'digital' );
 
 		$this->assertSame( 'fail', $row['status'] );
 		$this->assertSame( 'digital', $row['path'] );
