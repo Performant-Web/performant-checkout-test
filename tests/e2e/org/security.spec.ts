@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { request } from '@playwright/test';
+import { request, type APIRequestContext } from '@playwright/test';
 import { wpCli, securityProbe } from '../utils/debug-log';
 import { setPluginStatus } from '../utils/main-flow';
 
@@ -68,5 +68,54 @@ test.describe( 'Org pain suite: our entry points', () => {
 		await sub.dispose();
 
 		expect( wpOption( 'perfchk_schedule' ), 'nothing changed' ).toBe( 'off' );
+	} );
+
+	test( 'refuse REST calls from anonymous users, subscribers and a bad or missing nonce, and change nothing', async ( { page, requestUtils, baseURL } ) => {
+		const base = baseURL ?? 'http://localhost:8889';
+		const route = ( path: string ) => `${ base }/wp-json/performant-checkout-test/v1${ path }`;
+		const calls = [
+			{ method: 'POST', path: '/run', data: {} },
+			{ method: 'GET', path: '/results', data: undefined },
+			{ method: 'POST', path: '/settings', data: { schedule: 'weekly', alert_email: 'x@example.com' } },
+		] as const;
+		// Each call needs its own status for each refusal; a 2xx is a failure.
+		const send = ( ctx: APIRequestContext, call: ( typeof calls )[ number ], headers: Record< string, string > = {} ) =>
+			ctx.fetch( route( call.path ), { method: call.method, data: call.data, headers, maxRedirects: 0 } );
+		const snapshot = () => ( {
+			schedule: wpOption( 'perfchk_schedule' ),
+			product: wpOption( 'perfchk_product_id' ),
+			results: JSON.parse( wpCli( 'option get perfchk_results --format=json' ) || '[]' ) as Array< { started_at?: number } >,
+		} );
+		const before = snapshot();
+		wpCli( 'option update perfchk_schedule off' );
+		const unchanged = snapshot();
+		expect( unchanged.schedule ).toBe( 'off' );
+
+		const anonymous = await request.newContext( LOGGED_OUT );
+		for ( const call of calls ) {
+			expect( ( await send( anonymous, call ) ).status(), `${ call.method } ${ call.path }, anonymous` ).toBe( 401 );
+		}
+		await anonymous.dispose();
+
+		// The administrator's cookies with a wrong nonce, and with no nonce at all (WordPress then treats the request as logged out).
+		for ( const call of calls ) {
+			expect( ( await send( page.request, call, { 'X-WP-Nonce': 'wrong' } ) ).status(), `${ call.method } ${ call.path }, bad nonce` ).toBe( 403 );
+			expect( ( await send( page.request, call ) ).status(), `${ call.method } ${ call.path }, no nonce` ).toBe( 401 );
+		}
+
+		await requestUtils.createUser( { username: 'perfchk_sub', email: 'perfchk_sub@example.com', password: 'password', roles: [ 'subscriber' ] } ).catch( () => undefined );
+		const sub = await request.newContext( LOGGED_OUT );
+		await sub.post( `${ base }/wp-login.php`, { form: { log: 'perfchk_sub', pwd: 'password', 'wp-submit': 'Log In' } } );
+		const probe = ( await ( await sub.get( `${ base }/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=wp_rest` ) ).json() ) as Probe;
+		for ( const call of calls ) {
+			expect( ( await send( sub, call, { 'X-WP-Nonce': probe.nonce } ) ).status(), `${ call.method } ${ call.path }, subscriber with own nonce` ).toBe( 403 );
+		}
+		await sub.dispose();
+
+		const after = snapshot();
+		expect( after.schedule, 'schedule unchanged' ).toBe( unchanged.schedule );
+		expect( after.product, 'test product ID unchanged' ).toBe( before.product );
+		expect( after.results.length, 'stored result rows unchanged' ).toBe( unchanged.results.length );
+		expect( after.results[ 0 ]?.started_at ?? 0, 'newest stored result unchanged' ).toBe( unchanged.results[ 0 ]?.started_at ?? 0 );
 	} );
 } );
