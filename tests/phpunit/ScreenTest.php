@@ -9,6 +9,7 @@ namespace Performant\CheckoutTest\Tests;
 
 use Performant\CheckoutTest\Admin\Screen;
 use Performant\CheckoutTest\Paths;
+use Performant\CheckoutTest\Runner;
 use Performant\CheckoutTest\Store;
 use WP_UnitTestCase;
 
@@ -221,6 +222,49 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="perfchk-diagnostics-text"', $html );
 		$this->assertStringContainsString( '&lt;/textarea&gt;&lt;script&gt;', $html );
 		$this->assertStringNotContainsString( '</textarea><script>', $html );
+	}
+
+	public function test_every_step_key_has_a_guide_anchor() {
+		foreach ( Runner::KEYS as $key ) {
+			$this->assertContains( $key, Screen::GUIDE_ANCHORS, "No guide anchor for step key $key" );
+		}
+	}
+
+	public function test_a_failed_row_at_each_step_key_links_to_that_anchor() {
+		// Each row is newer than the last, so the header (which reads the newest row) shows this key.
+		foreach ( array_values( Runner::KEYS ) as $i => $key ) {
+			$html = $this->render_one_row(
+				array(
+					'started_at' => 1000 + $i,
+					'status'     => 'fail',
+					'cause'      => 'x',
+					'steps'      => array(
+						array(
+							'key'    => $key,
+							'status' => 'fail',
+						),
+					),
+				)
+			);
+			$this->assertStringContainsString( 'href="https://performantweb.com/guides/checkout-test/#' . $key . '"', $html );
+		}
+	}
+
+	public function test_an_unknown_step_key_links_to_the_guide_top() {
+		$html = $this->render_one_row(
+			array(
+				'status' => 'fail',
+				'cause'  => 'x',
+				'steps'  => array(
+					array(
+						'key'    => 'not_a_step',
+						'status' => 'fail',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( 'href="https://performantweb.com/guides/checkout-test/"', $html );
+		$this->assertStringNotContainsString( '#not_a_step', $html );
 	}
 
 	public function tear_down() {

@@ -20,6 +20,16 @@ final class Screen {
 	public const CAP  = 'manage_woocommerce';
 
 	/**
+	 * The guide's top page, linked from the status header.
+	 */
+	public const GUIDE_URL = 'https://performantweb.com/guides/checkout-test/';
+
+	/**
+	 * The anchors the guide must have, one per Runner::KEYS step. The website's guide is checked against this list at the release gate; a key not listed here links to the guide's top.
+	 */
+	public const GUIDE_ANCHORS = array( 'add_to_cart', 'cart_page', 'checkout_page', 'shipping_rates', 'order_created', 'thank_you' );
+
+	/**
 	 * The screen's hook suffix, once the menu is added.
 	 *
 	 * @var string|false
@@ -277,7 +287,8 @@ final class Screen {
 		if ( '' !== $fix ) {
 			echo '<p>' . esc_html( __( 'Fix:', 'performant-checkout-test' ) . ' ' . $fix ) . '</p>';
 		}
-		$url = 'https://performantweb.com/guides/checkout-test/' . ( '' !== $key ? '#' . rawurlencode( $key ) : '' );
+		// Only a key the guide has gets an anchor; anything else would be a dead link.
+		$url = self::GUIDE_URL . ( in_array( $key, self::GUIDE_ANCHORS, true ) ? '#' . $key : '' );
 		echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Learn more', 'performant-checkout-test' ) . '</a></p></div>';
 	}
 
