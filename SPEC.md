@@ -202,7 +202,7 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | Last 30 results | option `perfchk_results` (autoload off; capped at 30, each step one short line) | empty | Yes |
 | Alert state (open episode's step, last send error) | option `perfchk_alert_state` | none | Yes |
 | Hidden test product ID | option `perfchk_product_id` | created on first run | Yes (product deleted) |
-| Keep data choice (keep results and settings on delete) | option `perfchk_keep_data` (`'1'` or `'0'`, autoload off) | off (`'0'`) | Not yet: uninstall handling is its own issue |
+| Keep data choice (keep results and settings on delete) | option `perfchk_keep_data` (`'1'` or `'0'`, autoload off) | off (`'0'`) | No, by design: when `'1'`, uninstall keeps the results and settings (`perfchk_keep_data`, `perfchk_schedule`, `perfchk_alert`, `perfchk_results`, `perfchk_alert_state`); the product and test orders are always removed (`uninstall.php`, `UninstallTest`) |
 | Run lock and token | transient `perfchk_lock`, `perfchk_token` | none | Yes |
 | Test order marker | order meta `_perfchk_test`; status `wc-perfchk-test` | none | Orders deleted (own test orders only) |
 
@@ -286,9 +286,9 @@ Edge cases to test: no shipping zone; store with only digital products; checkout
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Install:** nothing runs until the owner turns on the schedule or clicks "Run now". The hidden product and the status are created on the first run, not on activation.
-- **Upgrade:** versioned idempotent migrations (C12). No released version yet.
-- **Deactivate:** the scheduled event stops; data stays. Leftover test orders stay hidden and are swept after reactivation.
-- **Uninstall:** removes the options, transients, the hidden product and any test orders. "Keep data" keeps the results and settings, but never the test orders or product.
+- **Upgrade:** versioned idempotent migrations (C12). 0.1.0 is the first release, so there are no migrations yet.
+- **Deactivate:** the scheduled run and the sweeper stop, and the run lock and token are cleared; data stays. The test order status and the Analytics exclusion are registered by the plugin, so while it is off a leftover test order is not hidden. The next run (after reactivation) deletes every leftover test order and schedules the sweeper again. Details: `docs/ROLLBACK.md`.
+- **Uninstall:** removes the options, transients, the hidden product and any test orders. "Keep data" keeps the results and settings, but never the test orders or product. If WooCommerce is removed before this plugin is deleted, test orders stored in custom order tables (HPOS) cannot be deleted and stay (`uninstall.php`, #56); reactivate WooCommerce first.
 
 ## 15. Open questions
 
