@@ -108,9 +108,19 @@ Source of the list: the "Not doing (v1)" line above, the only place SPEC.md mark
 | **v0.2:** several shipping paths: extra test addresses a developer lists with a filter, each run on request | Yes (F9) |
 | **v0.2:** choose the path for "Run now" (screen, REST, WP-CLI); the result row names the path | Yes (F10) |
 
-**Left for later, and why** (each is in "Decisions for Mike" on the v0.2 PR, none is written as a feature): testing a chosen real product (touches a real product's stock, against §6.2); testing a real gateway's test mode (needs keys, a new secret to store); Slack or webhook alerts (sends data off the site); screenshots and a headless browser (a dependency, and an outside service or binary); scheduling the extra paths (needs a new stored setting, and so an uninstall change).
+**Left for later, and why** (each is in "Decisions for Mike" on the v0.2 PR, none is written as a feature): testing a chosen real product (touches a real product's stock, against §6.2); testing a real gateway's test mode (needs keys, a new secret to store); Slack or webhook alerts (sends data off the site); screenshots and a headless browser (a dependency, and an outside service or binary). Scheduling the extra paths is v0.3 (below).
 
-Extra paths run only when asked ("Run now", REST, WP-CLI). They never run on the schedule, never send an alert email and never open or close an alert episode, so the v0.1 alert state is untouched.
+In v0.2, extra paths run only when asked ("Run now", REST, WP-CLI). They never run on the schedule, never send an alert email and never open or close an alert episode, so the v0.1 alert state is untouched.
+
+### v0.3 scope (free, no outside connection, no new dependency, one new stored setting)
+
+Source: SPEC §15 item 6 and issue #89. Decided by Mike on 2026-12-28: yes, the recommended answer.
+
+| Capability | In v0.3 |
+| --- | --- |
+| **v0.3:** the owner picks which paths the daily or weekly run includes (the default path, `digital`, and address labels), each alerted on its own (F11) | Yes (F11) |
+
+Adds one option, `perfchk_schedule_paths` (§9). Its default `['default']` keeps the v0.1 schedule unchanged.
 
 ## 8. User flows and acceptance criteria
 
@@ -155,7 +165,7 @@ Extra paths run only when asked ("Run now", REST, WP-CLI). They never run on the
    - [ ] Given the filter returns nothing (the default), then no extra path exists and the screen shows no path picker.
    - [ ] Given a label in the list is not a valid address (a missing country, or a non-string), then that entry is dropped and a note is shown on the screen; the other entries still work.
    - [ ] Given no shipping method serves that address, then "shipping rates" fails with "No shipping rates returned" and names the address label, as F2.
-   - [ ] Given any address from the filter, then the run makes no request to any host but the site's (§6.6) and the address is never sent in an email, because extra paths send none.
+   - [ ] Given any address from the filter, then the run makes no request to any host but the site's (§6.6) and the address is never sent in an email, including the alert for a scheduled path (F11).
    - Permission: as F1. The addresses are listed by site code, never typed on the screen, so no personal data is stored.
 10. **F10 Choose the path (v0.2):** pick which path "Run now" runs.
    - [ ] Given extra paths exist, when the owner opens the screen, then "Run now" has a choice: the default path, `digital`, and each address label; the default is the default path.
@@ -163,8 +173,17 @@ Extra paths run only when asked ("Run now", REST, WP-CLI). They never run on the
    - [ ] Given `wp checkout-test run --path=<id>`, then that path runs and the exit code follows v0.1 (1 on fail or blocked); an unknown id exits 1 with a message that lists the known ids.
    - [ ] Given the results table, then each row of a non-default path shows the path in a "Path" column; default-path rows look as in v0.1.
    - [ ] Given a run of an extra path is in progress, when the schedule fires, then it records "skipped: already running" (F1).
-   - [ ] Given an extra path fails, then the status header (green, amber, red) shows the result and cause but sends no email (§7).
+   - [ ] Given an extra path fails on request, then the status header (green, amber, red) shows the result and cause but sends no email (§7). A scheduled extra path does send the alert (F11).
    - Empty and error states: as F6. Permission: `manage_woocommerce` on screen and REST, 403 otherwise.
+11. **F11 Scheduled paths (v0.3):** the daily or weekly run includes the paths the owner lists.
+   - [ ] Given `perfchk_schedule_paths` is `['default']` (the default), then the scheduled run is the same as in v0.1 and v0.2.
+   - [ ] Given the owner lists `default` and another path, when the schedule fires, then each listed path runs in turn under the run lock and the 60 s per-path limit, and each result row names its path.
+   - [ ] Given a scheduled path fails or is blocked, then its alert opens for that path only, and the other listed paths still run. When that path recovers, its alert closes and one recovery email is sent; each path has at most one open episode.
+   - [ ] Given a listed id that is no longer known (for example, its address label was removed from the filter), then that path records "skipped: unknown path", the screen shows it, and it opens no alert.
+   - [ ] Given a run is already in progress when the schedule fires, then the tick records "skipped: already running" for each listed path and runs none of them.
+   - [ ] Given the settings form, then the listed paths are chosen from the known paths (as F10); an unknown id is refused with a message and the old value is kept (as F7).
+   - [ ] Given uninstall, then `perfchk_schedule_paths` is removed unless "Keep data" is on (§9, §14).
+   - Permission: as F7. Empty: as F6, with the default `['default']`. Error: as F2.
 
 ## 9. Design
 
@@ -198,11 +217,12 @@ Components (one job each; the shared C-components of CORE.md excluded, they supp
 | Setting / stored data | Where stored | Default | Removed on uninstall? |
 | --- | --- | --- | --- |
 | Schedule (off, daily, weekly) | option `perfchk_schedule` (autoload off) | off | Yes |
+| Scheduled paths (v0.3) | option `perfchk_schedule_paths` (list of path ids, autoload off) | `['default']` | Yes, unless "Keep data" is on (kept with the schedule) |
 | Alert on/off, alert address | option `perfchk_alert` (autoload off) | off; address is the site admin email, shown | Yes |
 | Last 30 results | option `perfchk_results` (autoload off; capped at 30, each step one short line) | empty | Yes |
-| Alert state (open episode's step, last send error) | option `perfchk_alert_state` | none | Yes |
+| Alert state (open episode's step, last send error) | option `perfchk_alert_state` (one entry per path from v0.3) | none | Yes |
 | Hidden test product ID | option `perfchk_product_id` | created on first run | Yes (product deleted) |
-| Keep data choice (keep results and settings on delete) | option `perfchk_keep_data` (`'1'` or `'0'`, autoload off) | off (`'0'`) | No, by design: when `'1'`, uninstall keeps the results and settings (`perfchk_keep_data`, `perfchk_schedule`, `perfchk_alert`, `perfchk_results`, `perfchk_alert_state`); the product and test orders are always removed (`uninstall.php`, `UninstallTest`) |
+| Keep data choice (keep results and settings on delete) | option `perfchk_keep_data` (`'1'` or `'0'`, autoload off) | off (`'0'`) | No, by design: when `'1'`, uninstall keeps the results and settings (`perfchk_keep_data`, `perfchk_schedule`, `perfchk_schedule_paths`, `perfchk_alert`, `perfchk_results`, `perfchk_alert_state`); the product and test orders are always removed (`uninstall.php`, `UninstallTest`) |
 | Run lock and token | transient `perfchk_lock`, `perfchk_token` | none | Yes |
 | Test order marker | order meta `_perfchk_test`; status `wc-perfchk-test` | none | Orders deleted (own test orders only) |
 
@@ -240,10 +260,11 @@ No custom table.
 | Checkout and cart (real shoppers) | +0 queries, 0 bytes, except the gateway filter does one in-memory token check, no query | a test on the checkout request |
 | A test run | Under 60 s total; each step time-limited to 10 s; one run at a time | a test with a slow step |
 | Our admin screen | ≤ 15 queries, ≤ 300 ms on the large fixture (30 results) | a test on the screen |
-| Background work | One run per schedule tick; the sweeper deletes at most 20 orders per batch | a test with 100 leftovers |
+| Background work | One run per schedule tick (one per listed path from v0.3); the sweeper deletes at most 20 orders per batch | a test with 100 leftovers |
 | **v0.2** Checkout and cart (real shoppers) | +0 queries, 0 bytes; the `digital` shipping filter is added only while the run's token is valid, one in-memory check, no query | a test on the checkout request with and without a token |
 | **v0.2** A path run | Same as "A test run": under 60 s, each step 10 s, one run at a time; paths never run together | a test with a slow step on the `digital` path |
 | **v0.2** Our admin screen | Still ≤ 15 queries, ≤ 300 ms with 30 results and 5 listed paths | a test on the screen |
+| **v0.3** A scheduled tick | Listed paths run one after another, each under "A path run" (60 s, each step 10 s); never together, one tick at a time | a test with two listed paths, one slow |
 
 ## 11. Compatibility
 
@@ -286,6 +307,7 @@ Edge cases to test: no shipping zone; store with only digital products; checkout
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Install:** nothing runs until the owner turns on the schedule or clicks "Run now". The hidden product and the status are created on the first run, not on activation.
+- **Scheduled paths (v0.3):** `perfchk_schedule_paths` is a setting like the schedule: removed on uninstall, kept with the other settings when "Keep data" is on (§9).
 - **Upgrade:** versioned idempotent migrations (C12). 0.1.0 is the first release, so there are no migrations yet.
 - **Deactivate:** the scheduled run and the sweeper stop, and the run lock and token are cleared; data stays. The test order status and the Analytics exclusion are registered by the plugin, so while it is off a leftover test order is not hidden. The next run (after reactivation) deletes every leftover test order and schedules the sweeper again. Details: `docs/ROLLBACK.md`.
 - **Uninstall:** removes the options, transients, the hidden product and any test orders. "Keep data" keeps the results and settings, but never the test orders or product. If WooCommerce is removed before this plugin is deleted, test orders stored in custom order tables (HPOS) cannot be deleted and stay (`uninstall.php`, #56); reactivate WooCommerce first.
@@ -297,7 +319,7 @@ Edge cases to test: no shipping zone; store with only digital products; checkout
 3. Can the order be created without advancing WooCommerce's own order ID counter or an order-number plugin's counter? Resolved by: the developer (issue #31), WooCommerce 11.4.1. Not WooCommerce's own counter: `WC_Order_Data_Store_CPT::create()` and `OrdersTableDataStore::create()` save the order and then fire `woocommerce_new_order` with the new ID, so a test order takes one ID. An order-number plugin's counter is unchanged, proven by `OrderNumberTest`. So F3's third criterion is "the gap is documented" (one ID per run) and the readme FAQ line is added at release.
 4. Is Action Scheduler reliable enough on low-traffic stores for a daily run? Resolved by: the developer, using C5's fallback to WP-Cron.
 5. **v0.2** Does treating the hidden product as "no shipping needed" (filter, only during the run) match how block and classic checkout decide that a cart needs no shipping on a store with a real digital product? Resolved by: the developer, in `DigitalPathTest`, on WooCommerce current and one major back; if it differs, F8 says so on the screen instead of claiming more. **Answer (WooCommerce 11.4.1):** the filter on `woocommerce_product_needs_shipping` makes the cart report `needs_shipping: false`, which the block checkout reads from the Store API; `DigitalPathTest` proves the product and the step, with the Store API answer mocked. The comparison with a real virtual product in the live classic checkout was not run in the sandbox, so the step's skip claims only what the cart answer says. WooCommerce one major back is covered by the CI matrix.
-6. **v0.2** Do the extra paths need a stored setting so the owner can pick them on the schedule? Not in v0.2 (it changes uninstall); see "Decisions for Mike". Resolved by: Mike.
+6. **v0.2** Do the extra paths need a stored setting so the owner can pick them on the schedule? Not in v0.2 (it changes uninstall); see "Decisions for Mike". Resolved by: Mike. **Answer (2026-12-28, Mike):** yes, from v0.3, as F11: one option `perfchk_schedule_paths` (§9), removed on uninstall unless "Keep data" is on (§14).
 
 ## 16. Sources
 
