@@ -12,7 +12,7 @@ Runs a test order through your real WooCommerce checkout on a schedule and email
 == Description ==
 
 Paths: the default path runs your normal checkout, and the digital path runs it with a product that needs no shipping. A developer can add test addresses with the `perfchk_addresses` filter, for example `$a['EU'] = array( 'country' => 'DE', 'city' => 'Berlin', 'postcode' => '10115' );` added to the array the filter passes.
-Extra paths run only when asked (in REST, or with `wp checkout-test run --path=<id>`), never on the schedule, and never send an alert email.
+Extra paths run only when asked (in REST, or with `wp checkout-test run --checkout-path=<id>`), never on the schedule, and never send an alert email.
 
 == Changelog ==
 
@@ -20,7 +20,7 @@ Extra paths run only when asked (in REST, or with `wp checkout-test run --path=<
 * First release.
 * Test runs can take a path: the default path, a digital path (a checkout with no shipping, for stores that sell downloads or services), or extra test addresses that a developer lists with the `perfchk_addresses` filter. Extra paths run only when you start them, never on the schedule, and never send an alert email.
 * The Checkout Test screen has a Path picker next to Run now when an extra address is listed, a Path column for results that took another path, and the path in the status header. A warning names each listed address that was left out.
-* Developers: REST `POST /run` takes `path` (an unknown path is a 400 and nothing runs). WP-CLI `wp checkout-test run --path=<id>` runs a path, and `wp checkout-test results` lists each row's path.
+* Developers: REST `POST /run` takes `path` (an unknown path is a 400 and nothing runs). WP-CLI `wp checkout-test run --checkout-path=<id>` runs a path, and `wp checkout-test results` lists each row's path.
 * A run places the test order through the test gateway (block or classic checkout) and checks the thank-you page. The screen names the step that failed and WooCommerce's own error text as the cause; a required field the test cannot fill is named. The `perfchk_address` filter changes the test address.
 * A checkout that needs a logged-in customer (guest checkout off, or a login form in place of the checkout) is reported as blocked, with its cause and a fix, not as a failure. The test never logs in or creates an account.
 * If WooCommerce is deactivated during a run, the run is recorded as skipped ("WooCommerce was deactivated during the run") and no failure email is sent.
