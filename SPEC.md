@@ -170,7 +170,7 @@ Adds one option, `perfchk_schedule_paths` (§9). Its default `['default']` keeps
 10. **F10 Choose the path (v0.2):** pick which path "Run now" runs.
    - [ ] Given extra paths exist, when the owner opens the screen, then "Run now" has a choice: the default path, `digital`, and each address label; the default is the default path.
    - [ ] Given `POST /run` with `path` set to a known path, then that path runs; given an unknown value, then the request is refused with 400 and nothing runs.
-   - [ ] Given `wp checkout-test run --path=<id>`, then that path runs and the exit code follows v0.1 (1 on fail or blocked); an unknown id exits 1 with a message that lists the known ids.
+   - [ ] Given `wp checkout-test run --checkout-path=<id>` (not `--path`: WP-CLI reads its own global `--path`, the WordPress directory, first), then that path runs and the exit code follows v0.1 (1 on fail or blocked); an unknown id exits 1 with a message that lists the known ids.
    - [ ] Given the results table, then each row of a non-default path shows the path in a "Path" column; default-path rows look as in v0.1.
    - [ ] Given a run of an extra path is in progress, when the schedule fires, then it records "skipped: already running" (F1).
    - [ ] Given an extra path fails on request, then the status header (green, amber, red) shows the result and cause but sends no email (§7). A scheduled extra path does send the alert (F11).

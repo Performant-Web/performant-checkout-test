@@ -10,6 +10,7 @@ namespace Performant\CheckoutTest\Tests;
 require_once __DIR__ . '/WP_CLI_Stub.php';
 
 use Performant\CheckoutTest\Cli;
+use Performant\CheckoutTest\Paths;
 use Performant\CheckoutTest\Store;
 use WP_CLI;
 use WP_UnitTestCase;
@@ -170,20 +171,47 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'default' ), $this->ran );
 	}
 
-	public function test_run_with_a_path_runs_that_path() {
-		$this->cli( $this->row( 'pass', '', '', array() ) )->run( array(), array( 'path' => 'digital' ) );
+	public function test_run_with_a_checkout_path_runs_that_path() {
+		$this->cli( $this->row( 'pass', '', '', array() ) )->run( array(), array( 'checkout-path' => 'digital' ) );
 
 		$this->assertSame( array( 'digital' ), $this->ran );
 	}
 
-	public function test_run_with_an_unknown_path_is_an_error_that_lists_the_known_paths_and_runs_nothing() {
-		$this->cli( $this->row( 'pass', '', '', array() ) )->run( array(), array( 'path' => 'nope' ) );
+	public function test_run_with_an_unknown_checkout_path_is_an_error_that_lists_the_known_paths_and_runs_nothing() {
+		$this->cli( $this->row( 'pass', '', '', array() ) )->run( array(), array( 'checkout-path' => 'nope' ) );
 
 		$this->assertSame( array(), $this->ran );
 		$this->assertSame(
 			array( array( 'error', 'Unknown path "nope". Known paths: default, digital' ) ),
 			WP_CLI::$calls
 		);
+	}
+
+	public function test_a_failed_run_on_an_address_path_is_an_error_so_the_command_exits_1() {
+		add_filter(
+			'perfchk_addresses',
+			static fn(): array => array(
+				'EU' => array(
+					'address_1' => 'Unter den Linden 1',
+					'city'      => 'Berlin',
+					'postcode'  => '10117',
+					'country'   => 'DE',
+				),
+			)
+		);
+		Paths::reset();
+		$row               = $this->row( 'fail', 'No shipping rates', 'Check the shipping zones.', array( $this->step( 'shipping_rates', 'fail', 900, 'No shipping rates', 'Check the shipping zones.' ) ) );
+		$row['path']       = 'eu';
+		$row['path_label'] = 'EU';
+
+		$this->cli( $row )->run( array(), array( 'checkout-path' => 'eu' ) );
+
+		$this->assertSame( array( 'eu' ), $this->ran );
+		$this->assertSame( 'error', end( WP_CLI::$calls )[0] );
+		$this->assertStringStartsWith( 'Failed at Shipping rates', end( WP_CLI::$calls )[1] );
+
+		remove_all_filters( 'perfchk_addresses' );
+		Paths::reset();
 	}
 
 	public function test_a_skipped_run_is_a_warning_and_not_an_error() {

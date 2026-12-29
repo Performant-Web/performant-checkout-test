@@ -57,10 +57,11 @@ final class Cli {
 	 * is blocked, so a deploy script can stop. An unknown path is an error and nothing runs.
 	 *
 	 * @param array<int, string>   $args       Positional arguments; none are used.
-	 * @param array<string, mixed> $assoc_args Optional path: a path id from `Paths::ids()`.
+	 * @param array<string, mixed> $assoc_args Optional checkout-path: a path id from `Paths::ids()`. Not `path`:
+	 *                                         WP-CLI reads its own global --path (the WordPress directory) first.
 	 */
 	public function run( array $args = array(), array $assoc_args = array() ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- WP-CLI passes $args first.
-		$path = (string) ( $assoc_args['path'] ?? Paths::DEFAULT_ID );
+		$path = (string) ( $assoc_args['checkout-path'] ?? Paths::DEFAULT_ID );
 		if ( null === Paths::get( $path ) ) {
 			\WP_CLI::error( sprintf( 'Unknown path "%s". Known paths: %s', $path, implode( ', ', Paths::ids() ) ) );
 			return;
