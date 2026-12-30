@@ -1,4 +1,5 @@
 === Performant Checkout Test ===
+Contributors: performantweb
 Tags: woocommerce, checkout, monitoring, test order, alerts
 Requires at least: 6.8
 Tested up to: 7.2
