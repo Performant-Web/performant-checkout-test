@@ -16,6 +16,10 @@ test.describe( 'Path choice', () => {
 
 	test.beforeAll( () => {
 		// As no-side-effects.spec.ts: a launched store with an address, and a zone for the store's own country only.
+		// The org specs that run before this one in the full suite (autoload, lifecycle, no-outbound) end with
+		// deleteAllPages(), which takes WooCommerce's Cart and Checkout pages too; the run then stops at
+		// checkout_page. create_pages() only makes the pages that are missing.
+		wpCli( `eval 'WC_Install::create_pages();'` );
 		comingSoon = wpCli( 'option get woocommerce_coming_soon' ).trim() || 'no';
 		wpCli( 'option update woocommerce_coming_soon no' );
 		for ( const [ name, value ] of Object.entries( ADDRESS_OPTIONS ) ) {
