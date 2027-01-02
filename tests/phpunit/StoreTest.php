@@ -95,4 +95,27 @@ class StoreTest extends WP_UnitTestCase {
 			Store::alert_state()
 		);
 	}
+
+	public function test_schedule_paths_default_to_the_default_path() {
+		$this->assertSame( array( 'default' ), Store::schedule_paths() );
+	}
+
+	public function test_corrupt_or_empty_schedule_paths_read_as_the_default_path() {
+		update_option( Store::SCHEDULE_PATHS, 'digital', false );
+		$this->assertSame( array( 'default' ), Store::schedule_paths() );
+		update_option( Store::SCHEDULE_PATHS, array(), false );
+		$this->assertSame( array( 'default' ), Store::schedule_paths() );
+	}
+
+	public function test_stored_schedule_paths_keep_an_unknown_id_and_drop_non_strings_and_duplicates() {
+		update_option( Store::SCHEDULE_PATHS, array( 'default', 'gone', 7, 'gone' ), false );
+		$this->assertSame( array( 'default', 'gone' ), Store::schedule_paths() );
+	}
+
+	public function test_schedule_paths_are_stored_with_autoload_off() {
+		$this->assertTrue( Store::save_settings( array( 'schedule_paths' => array( 'digital' ) ) ) );
+		global $wpdb;
+		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Store::SCHEDULE_PATHS ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertContains( $autoload, array( 'off', 'no', 'auto-off' ) );
+	}
 }

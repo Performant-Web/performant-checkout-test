@@ -15,7 +15,7 @@ use WP_UnitTestCase;
  */
 class UninstallTest extends WP_UnitTestCase {
 
-	private const KEPT = array( 'perfchk_schedule', 'perfchk_alert', 'perfchk_results', 'perfchk_alert_state', 'perfchk_keep_data' );
+	private const KEPT = array( 'perfchk_schedule', 'perfchk_alert', 'perfchk_results', 'perfchk_alert_state', 'perfchk_keep_data', 'perfchk_schedule_paths' );
 
 	public function set_up() {
 		parent::set_up();
@@ -54,6 +54,7 @@ class UninstallTest extends WP_UnitTestCase {
 		update_post_meta( $product, '_perfchk_test_product', '1' );
 		update_option( 'perfchk_product_id', $product, false );
 		update_option( 'perfchk_schedule', 'daily', false );
+		update_option( 'perfchk_schedule_paths', array( 'digital' ), false );
 		update_option( 'perfchk_alert', array( 'on' => true ), false );
 		update_option( 'perfchk_results', array( array( 'status' => 'pass' ) ), false );
 		update_option( 'perfchk_alert_state', array( 'step' => '' ), false );
