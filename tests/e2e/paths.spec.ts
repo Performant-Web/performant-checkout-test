@@ -56,4 +56,14 @@ test.describe( 'Path choice', () => {
 		await expect( page.locator( '.notice-error.inline' ).first() ).toContainText( 'Path: Nowhere zone' );
 		expect( JSON.parse( wpCli( 'option get perfchk_mail_log --format=json' ).trim() || '[]' ) ).toEqual( [] );
 	} );
+
+	test( 'the paths on the schedule are saved and still ticked after a reload', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'admin.php', 'page=performant-checkout-test' );
+		await page.getByLabel( 'Digital (no shipping)', { exact: true } ).last().check();
+		await page.getByRole( 'button', { name: 'Save settings' } ).click();
+		await expect( page.locator( '#perfchk-settings-notice' ) ).toContainText( 'Settings saved.' );
+		await admin.visitAdminPage( 'admin.php', 'page=performant-checkout-test' );
+		await expect( page.locator( 'input[name="schedule_paths[]"][value="digital"]' ) ).toBeChecked();
+		wpCli( 'option delete perfchk_schedule_paths' );
+	} );
 } );
