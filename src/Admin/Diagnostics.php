@@ -63,7 +63,7 @@ final class Diagnostics {
 			$lines[] = implode( ' | ', array( gmdate( 'Y-m-d H:i', (int) ( $row['started_at'] ?? 0 ) ), (string) ( $row['trigger'] ?? '' ), (string) ( $row['status'] ?? '' ), self::failed_key( $row ), self::clean( (string) ( $row['cause'] ?? '' ) ) ) );
 		}
 		$last    = $results[0] ?? array();
-		$error   = Store::alert_state()['error'];
+		$error   = Store::alert_error();
 		$lines[] = 'Last cause: ' . self::clean( (string) ( $last['cause'] ?? '' ) );
 		$lines[] = 'Last fix: ' . self::clean( (string) ( $last['fix'] ?? '' ) );
 		$lines[] = 'Last alert send error: ' . ( null === $error ? '' : self::clean( (string) $error['message'] ) );

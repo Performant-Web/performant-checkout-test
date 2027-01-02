@@ -307,7 +307,7 @@ final class Screen {
 	 * A notice when the last alert email could not be sent (F5).
 	 */
 	private static function alert_error_notice(): void {
-		$error = Store::alert_state()['error'];
+		$error = Store::alert_error();
 		if ( null === $error ) {
 			return;
 		}

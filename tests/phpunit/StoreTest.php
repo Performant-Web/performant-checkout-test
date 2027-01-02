@@ -118,4 +118,81 @@ class StoreTest extends WP_UnitTestCase {
 		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Store::SCHEDULE_PATHS ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$this->assertContains( $autoload, array( 'off', 'no', 'auto-off' ) );
 	}
+
+	public function test_a_flat_v01_alert_state_reads_as_the_default_entry() {
+		update_option(
+			Store::ALERT_STATE,
+			array(
+				'step'  => 'cart_page',
+				'error' => array(
+					'at'      => 100,
+					'message' => 'SMTP down',
+				),
+			),
+			false
+		);
+		$this->assertSame(
+			array(
+				'step'  => 'cart_page',
+				'error' => array(
+					'at'      => 100,
+					'message' => 'SMTP down',
+				),
+			),
+			Store::alert_state()
+		);
+		$this->assertSame(
+			array(
+				'step'  => null,
+				'error' => null,
+			),
+			Store::alert_state( 'digital' )
+		);
+	}
+
+	public function test_writing_one_path_keeps_the_others() {
+		Store::set_alert_state( 'cart_page' );
+		Store::set_alert_state( 'thank_you', null, 'digital' );
+		$this->assertSame( 'cart_page', Store::alert_state()['step'] );
+		$this->assertSame( 'thank_you', Store::alert_state( 'digital' )['step'] );
+
+		Store::set_alert_state( null );
+		$this->assertNull( Store::alert_state()['step'] );
+		$this->assertSame( 'thank_you', Store::alert_state( 'digital' )['step'] );
+	}
+
+	public function test_alert_error_is_the_newest_across_paths() {
+		$this->assertNull( Store::alert_error() );
+		update_option(
+			Store::ALERT_STATE,
+			array(
+				'default' => array(
+					'step'  => 'cart_page',
+					'error' => array(
+						'at'      => 200,
+						'message' => 'Newer',
+					),
+				),
+				'digital' => array(
+					'step'  => 'cart_page',
+					'error' => array(
+						'at'      => 100,
+						'message' => 'Older',
+					),
+				),
+				'eu'      => array(
+					'step'  => null,
+					'error' => null,
+				),
+			),
+			false
+		);
+		$this->assertSame(
+			array(
+				'at'      => 200,
+				'message' => 'Newer',
+			),
+			Store::alert_error()
+		);
+	}
 }
