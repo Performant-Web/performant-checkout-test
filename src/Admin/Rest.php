@@ -73,13 +73,17 @@ final class Rest {
 				'callback'            => array( self::class, 'settings' ),
 				'permission_callback' => array( self::class, 'can_manage' ),
 				'args'                => array(
-					'schedule'      => array(
+					'schedule'       => array(
 						'type' => 'string',
 						'enum' => Store::SCHEDULES,
 					),
-					'alert_enabled' => array( 'type' => 'boolean' ),
-					'alert_email'   => array( 'type' => 'string' ),
-					'keep_data'     => array( 'type' => 'boolean' ),
+					'alert_enabled'  => array( 'type' => 'boolean' ),
+					'alert_email'    => array( 'type' => 'string' ),
+					'keep_data'      => array( 'type' => 'boolean' ),
+					'schedule_paths' => array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'string' ),
+					),
 				),
 			)
 		);
@@ -136,7 +140,7 @@ final class Rest {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function settings( WP_REST_Request $request ) {
-		$input = array_intersect_key( $request->get_params(), array_flip( array( 'schedule', 'alert_enabled', 'alert_email', 'keep_data' ) ) );
+		$input = array_intersect_key( $request->get_params(), array_flip( array( 'schedule', 'alert_enabled', 'alert_email', 'keep_data', 'schedule_paths' ) ) );
 		$saved = Store::save_settings( $input );
 		if ( is_wp_error( $saved ) ) {
 			return new WP_Error( $saved->get_error_code(), $saved->get_error_message(), array( 'status' => 400 ) );
@@ -151,12 +155,13 @@ final class Rest {
 	 */
 	public static function state(): array {
 		return array(
-			'schedule'  => Store::schedule(),
-			'alert'     => Store::alert(),
-			'address'   => Store::alert_address(),
-			'keep_data' => Store::keep_data(),
-			'next'      => Schedule::next(),
-			'next_text' => Screen::next_text(),
+			'schedule'       => Store::schedule(),
+			'alert'          => Store::alert(),
+			'address'        => Store::alert_address(),
+			'keep_data'      => Store::keep_data(),
+			'schedule_paths' => Store::schedule_paths(),
+			'next'           => Schedule::next(),
+			'next_text'      => Screen::next_text(),
 		);
 	}
 }

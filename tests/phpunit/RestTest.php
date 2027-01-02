@@ -164,4 +164,23 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->post_settings( 'editor', array( 'schedule' => 'daily' ) )->get_status() );
 		$this->assertSame( 'off', Store::schedule() );
 	}
+
+	public function test_schedule_paths_are_saved_and_returned() {
+		$response = $this->post_settings( 'shop_manager', array( 'schedule_paths' => array( 'default', 'digital' ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'default', 'digital' ), $response->get_data()['schedule_paths'] );
+		$this->assertSame( array( 'default', 'digital' ), Store::schedule_paths() );
+	}
+
+	public function test_an_unknown_schedule_path_is_400_and_saves_nothing() {
+		$response = $this->post_settings( 'shop_manager', array( 'schedule_paths' => array( 'nope' ) ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfchk_invalid_schedule_paths', $response->get_data()['code'] );
+		$this->assertSame( array( 'default' ), Store::schedule_paths() );
+	}
+
+	public function test_a_subscriber_cannot_save_schedule_paths() {
+		$this->assertSame( 403, $this->post_settings( 'subscriber', array( 'schedule_paths' => array( 'digital' ) ) )->get_status() );
+		$this->assertSame( array( 'default' ), Store::schedule_paths() );
+	}
 }

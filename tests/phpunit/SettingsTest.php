@@ -7,6 +7,7 @@
 
 namespace Performant\CheckoutTest\Tests;
 
+use Performant\CheckoutTest\Paths;
 use Performant\CheckoutTest\Store;
 use WP_UnitTestCase;
 
@@ -65,5 +66,70 @@ class SettingsTest extends WP_UnitTestCase {
 		Store::save_settings( array( 'keep_data' => true ) );
 		Store::save_settings( array( 'schedule' => 'daily' ) );
 		$this->assertTrue( Store::keep_data() );
+	}
+
+	public function test_schedule_paths_are_saved_in_path_order_without_duplicates() {
+		$this->assertTrue( Store::save_settings( array( 'schedule_paths' => array( 'digital', 'default', 'digital' ) ) ) );
+		$this->assertSame( array( 'default', 'digital' ), Store::schedule_paths() );
+	}
+
+	/**
+	 * Lists that are refused, with the message each gets.
+	 *
+	 * @return array<string, array{0: array<int, string>, 1: string}>
+	 */
+	public function refused_schedule_paths(): array {
+		return array(
+			'unknown id' => array( array( 'default', 'nope' ), 'Unknown path "nope". Known paths: %s' ),
+			'empty list' => array( array(), 'Choose at least one path to run on the schedule.' ),
+		);
+	}
+
+	/**
+	 * An unknown id or an empty list is refused and every setting is kept (F7).
+	 *
+	 * @dataProvider refused_schedule_paths
+	 *
+	 * @param array<int, string> $paths   The paths sent.
+	 * @param string             $message The expected message.
+	 */
+	public function test_refused_schedule_paths_save_nothing( array $paths, string $message ) {
+		Store::save_settings(
+			array(
+				'schedule'       => 'daily',
+				'alert_enabled'  => true,
+				'alert_email'    => 'ok@example.com',
+				'keep_data'      => true,
+				'schedule_paths' => array( 'digital' ),
+			)
+		);
+		$result = Store::save_settings(
+			array(
+				'schedule'       => 'weekly',
+				'alert_enabled'  => false,
+				'alert_email'    => 'new@example.com',
+				'keep_data'      => false,
+				'schedule_paths' => $paths,
+			)
+		);
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfchk_invalid_schedule_paths', $result->get_error_code() );
+		$this->assertSame( sprintf( $message, implode( ', ', Paths::ids() ) ), $result->get_error_message() );
+		$this->assertSame( 'daily', Store::schedule() );
+		$this->assertSame(
+			array(
+				'enabled' => true,
+				'email'   => 'ok@example.com',
+			),
+			Store::alert()
+		);
+		$this->assertTrue( Store::keep_data() );
+		$this->assertSame( array( 'digital' ), Store::schedule_paths() );
+	}
+
+	public function test_saving_without_schedule_paths_keeps_the_stored_list() {
+		Store::save_settings( array( 'schedule_paths' => array( 'digital' ) ) );
+		Store::save_settings( array( 'schedule' => 'daily' ) );
+		$this->assertSame( array( 'digital' ), Store::schedule_paths() );
 	}
 }

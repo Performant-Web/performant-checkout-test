@@ -22,6 +22,8 @@ final class Store {
 	public const PRODUCT_ID  = 'perfchk_product_id';
 	public const KEEP_DATA   = 'perfchk_keep_data';
 
+	public const SCHEDULE_PATHS = 'perfchk_schedule_paths';
+
 	public const SCHEDULES   = array( 'off', 'daily', 'weekly' );
 	public const MAX_RESULTS = 30;
 
@@ -31,6 +33,41 @@ final class Store {
 	public static function schedule(): string {
 		$value = get_option( self::SCHEDULE, 'off' );
 		return is_string( $value ) && in_array( $value, self::SCHEDULES, true ) ? $value : 'off';
+	}
+
+	/**
+	 * The path ids the schedule runs (F11), duplicates and non-strings dropped. Missing, corrupt or empty reads
+	 * as the default path. An id no longer known is kept, so the schedule can record it as skipped.
+	 *
+	 * @return string[]
+	 */
+	public static function schedule_paths(): array {
+		$value = get_option( self::SCHEDULE_PATHS, array() );
+		$ids   = is_array( $value ) ? array_values( array_unique( array_filter( $value, 'is_string' ) ) ) : array();
+		return array() === $ids ? array( Paths::DEFAULT_ID ) : $ids;
+	}
+
+	/**
+	 * Check the schedule's path ids: each known, at least one. Returns them in path order without duplicates.
+	 *
+	 * @param mixed $input The ids sent.
+	 * @return string[]|WP_Error
+	 */
+	private static function valid_schedule_paths( $input ) {
+		$ids   = is_array( $input ) ? array_map( 'strval', $input ) : array();
+		$known = Paths::ids();
+		foreach ( $ids as $id ) {
+			if ( ! in_array( $id, $known, true ) ) {
+				return new WP_Error(
+					'perfchk_invalid_schedule_paths',
+					sprintf( 'Unknown path "%s". Known paths: %s', $id, implode( ', ', $known ) )
+				);
+			}
+		}
+		if ( array() === $ids ) {
+			return new WP_Error( 'perfchk_invalid_schedule_paths', 'Choose at least one path to run on the schedule.' );
+		}
+		return array_values( array_intersect( $known, $ids ) );
 	}
 
 	/**
@@ -155,7 +192,8 @@ final class Store {
 	/**
 	 * Validate and save the settings (F7). On any error nothing is saved.
 	 *
-	 * @param array<string, mixed> $input Keys: schedule, alert_enabled, alert_email, keep_data. A missing key keeps the stored value.
+	 * @param array<string, mixed> $input Keys: schedule, alert_enabled, alert_email, keep_data, schedule_paths. A missing
+	 *                                    key keeps the stored value.
 	 * @return true|WP_Error
 	 */
 	public static function save_settings( array $input ) {
@@ -173,6 +211,11 @@ final class Store {
 
 		$keep = array_key_exists( 'keep_data', $input ) ? (bool) $input['keep_data'] : self::keep_data();
 
+		$paths = array_key_exists( 'schedule_paths', $input ) ? self::valid_schedule_paths( $input['schedule_paths'] ) : self::schedule_paths();
+		if ( is_wp_error( $paths ) ) {
+			return $paths;
+		}
+
 		self::write( self::SCHEDULE, $schedule );
 		self::write(
 			self::ALERT,
@@ -182,6 +225,7 @@ final class Store {
 			)
 		);
 		self::write( self::KEEP_DATA, $keep ? '1' : '0' );
+		self::write( self::SCHEDULE_PATHS, $paths );
 		return true;
 	}
 

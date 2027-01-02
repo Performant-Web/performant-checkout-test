@@ -91,7 +91,7 @@ $perfchk_uninstall_site = static function () use ( $perfchk_delete_test_orders, 
 
 	$options = array( 'perfchk_product_id' );
 	if ( ! $keep_data ) {
-		$options = array_merge( $options, array( 'perfchk_schedule', 'perfchk_alert', 'perfchk_results', 'perfchk_alert_state', 'perfchk_keep_data' ) );
+		$options = array_merge( $options, array( 'perfchk_schedule', 'perfchk_alert', 'perfchk_results', 'perfchk_alert_state', 'perfchk_keep_data', 'perfchk_schedule_paths' ) );
 	}
 	foreach ( $options as $option ) {
 		delete_option( $option );
