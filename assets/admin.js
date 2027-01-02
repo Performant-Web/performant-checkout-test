@@ -47,15 +47,25 @@
 				}
 				line.textContent = nextText;
 			};
+			const data = {
+				schedule: form.elements.schedule.value,
+				alert_enabled: form.elements.alert_enabled.checked,
+				alert_email: form.elements.alert_email.value,
+				keep_data: form.elements.keep_data.checked,
+			};
+			// The boxes exist only when the Run now picker does; otherwise the stored list is kept.
+			const boxes = form.querySelectorAll( 'input[name="schedule_paths[]"]' );
+			if ( boxes.length ) {
+				data.schedule_paths = Array.from( boxes ).filter( function ( box ) {
+					return box.checked;
+				} ).map( function ( box ) {
+					return box.value;
+				} );
+			}
 			window.wp.apiFetch( {
 				path: '/performant-checkout-test/v1/settings',
 				method: 'POST',
-				data: {
-					schedule: form.elements.schedule.value,
-					alert_enabled: form.elements.alert_enabled.checked,
-					alert_email: form.elements.alert_email.value,
-					keep_data: form.elements.keep_data.checked,
-				},
+				data: data,
 			} ).then( function ( data ) {
 				form.elements.alert_email.value = data.address;
 				showNext( data.next_text );

@@ -358,4 +358,67 @@ class ScreenTest extends WP_UnitTestCase {
 		ob_get_clean();
 		$this->assertLessThanOrEqual( 15, $wpdb->num_queries - $before );
 	}
+
+	public function test_schedule_paths_checkboxes_show_only_with_a_listed_address() {
+		Paths::reset();
+		$this->assertStringNotContainsString( 'schedule_paths[]', $this->render() );
+		$this->list_addresses( array( 'EU' => array( 'country' => 'DE' ) ) );
+		$html = $this->render();
+		$this->assertSame( 3, substr_count( $html, 'name="schedule_paths[]"' ) );
+		$this->assertMatchesRegularExpression( '/value="default"\s+checked/', str_replace( "'", '"', $html ) );
+		$this->assertStringNotContainsString( 'value="digital" checked', $html );
+	}
+
+	public function test_a_form_post_with_no_path_ticked_shows_the_message_and_keeps_the_list() {
+		$this->list_addresses( array( 'EU' => array( 'country' => 'DE' ) ) );
+		$_GET['perfchk_notice'] = 'perfchk_invalid_schedule_paths';
+		$html                   = $this->render();
+		unset( $_GET['perfchk_notice'] );
+		$this->assertStringContainsString( 'Choose at least one path to run on the schedule.', $html );
+		$this->assertSame( array( 'default' ), Store::schedule_paths() );
+		$saved = Store::save_settings(
+			array(
+				'schedule'       => 'daily',
+				'schedule_paths' => array(),
+			)
+		);
+		$this->assertTrue( is_wp_error( $saved ) );
+		$this->assertSame( 'off', Store::schedule() );
+	}
+
+	public function test_header_is_red_for_a_failing_scheduled_path_only_while_the_schedule_is_on() {
+		$this->list_addresses( array( 'EU' => array( 'country' => 'DE' ) ) );
+		Store::save_settings(
+			array(
+				'schedule'       => 'daily',
+				'schedule_paths' => array( 'default', 'digital' ),
+			)
+		);
+		$row = array(
+			'trigger' => 'schedule',
+			'ms'      => 1,
+			'steps'   => array(),
+		);
+		Store::add_result(
+			array(
+				'status'     => 'fail',
+				'path'       => 'digital',
+				'started_at' => 1000,
+				'cause'      => 'Boom',
+			) + $row
+		);
+		Store::add_result(
+			array(
+				'status'     => 'pass',
+				'path'       => 'default',
+				'started_at' => 2000,
+			) + $row
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( 'notice-error inline', $html );
+		$this->assertStringContainsString( 'Boom Path: Digital', $html );
+		Store::save_settings( array( 'schedule' => 'off' ) );
+		$html = $this->render();
+		$this->assertStringContainsString( 'The last test passed', $html );
+	}
 }

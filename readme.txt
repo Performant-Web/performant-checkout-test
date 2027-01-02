@@ -13,13 +13,13 @@ Runs a test order through your real WooCommerce checkout on a schedule and email
 == Description ==
 
 Paths: the default path runs your normal checkout, and the digital path runs it with a product that needs no shipping. A developer can add test addresses with the `perfchk_addresses` filter, for example `$a['EU'] = array( 'country' => 'DE', 'city' => 'Berlin', 'postcode' => '10115' );` added to the array the filter passes.
-Extra paths run only when asked (in REST, or with `wp checkout-test run --checkout-path=<id>`), never on the schedule, and never send an alert email.
+Extra paths run when asked (in REST, or with `wp checkout-test run --checkout-path=<id>`), or on the daily or weekly test when you add them under "Paths on the schedule". Each scheduled path sends its own alert; extra paths run by hand send no alert.
 
 == Changelog ==
 
 = 0.1.0 =
 * First release.
-* Test runs can take a path: the default path, a digital path (a checkout with no shipping, for stores that sell downloads or services), or extra test addresses that a developer lists with the `perfchk_addresses` filter. Extra paths run only when you start them, never on the schedule, and never send an alert email.
+* Test runs can take a path: the default path, a digital path (a checkout with no shipping, for stores that sell downloads or services), or extra test addresses that a developer lists with the `perfchk_addresses` filter. You can add the digital path and listed addresses to the daily or weekly test under "Paths on the schedule"; each scheduled path sends its own alert, and extra paths run by hand still send no alert.
 * The Checkout Test screen has a Path picker next to Run now when an extra address is listed, a Path column for results that took another path, and the path in the status header. A warning names each listed address that was left out.
 * Developers: REST `POST /run` takes `path` (an unknown path is a 400 and nothing runs). WP-CLI `wp checkout-test run --checkout-path=<id>` runs a path, and `wp checkout-test results` lists each row's path.
 * A run places the test order through the test gateway (block or classic checkout) and checks the thank-you page. The screen names the step that failed and WooCommerce's own error text as the cause; a required field the test cannot fill is named. The `perfchk_address` filter changes the test address.

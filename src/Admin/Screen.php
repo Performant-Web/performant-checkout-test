@@ -100,7 +100,7 @@ final class Screen {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Checkout Test', 'performant-checkout-test' ) . '</h1>';
 		echo '<p>' . esc_html__( 'This does not prove your live payment gateway works.', 'performant-checkout-test' ) . '</p>';
 		self::notice();
-		self::status_header( $results[0] ?? array() );
+		self::status_header( self::header_row( $results ) );
 		self::alert_error_notice();
 		self::settings_form();
 		self::path_notes();
@@ -217,10 +217,20 @@ final class Screen {
 			// An unticked box sends nothing, so the form always says whether it is ticked.
 			'keep_data'     => ! empty( $_POST['keep_data'] ),
 		);
+		if ( Paths::has_extra() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked above; sanitized on the next line.
+			$ids                     = isset( $_POST['schedule_paths'] ) ? (array) wp_unslash( $_POST['schedule_paths'] ) : array();
+			$input['schedule_paths'] = array_map( 'sanitize_text_field', array_filter( $ids, 'is_string' ) );
+		}
 		// phpcs:enable
 		$saved = Store::save_settings( $input );
 		$code  = is_wp_error( $saved ) ? $saved->get_error_code() : 'saved';
-		wp_safe_redirect( add_query_arg( 'perfchk_notice', $code, admin_url( 'admin.php?page=' . self::SLUG ) ) );
+		$args  = array( 'perfchk_notice' => $code );
+		if ( is_wp_error( $saved ) && 'perfchk_invalid_schedule_paths' === $code && isset( $input['schedule_paths'] ) ) {
+			// The sent ids are echoed back only to name an unknown one, and only ever escaped.
+			$args['perfchk_ids'] = implode( ',', $input['schedule_paths'] );
+		}
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php?page=' . self::SLUG ) ) );
 		exit;
 	}
 
@@ -234,12 +244,67 @@ final class Screen {
 			return;
 		}
 		$messages = array(
-			'saved'                    => __( 'Settings saved.', 'performant-checkout-test' ),
-			'perfchk_invalid_email'    => __( 'Enter a valid email address.', 'performant-checkout-test' ),
-			'perfchk_invalid_schedule' => __( 'Choose off, daily or weekly.', 'performant-checkout-test' ),
+			'saved'                          => __( 'Settings saved.', 'performant-checkout-test' ),
+			'perfchk_invalid_email'          => __( 'Enter a valid email address.', 'performant-checkout-test' ),
+			'perfchk_invalid_schedule'       => __( 'Choose off, daily or weekly.', 'performant-checkout-test' ),
+			'perfchk_invalid_schedule_paths' => self::schedule_paths_message(),
 		);
 		$class    = 'saved' === $code ? 'notice-success' : 'notice-error';
 		echo '<div class="notice ' . esc_attr( $class ) . ' inline"><p>' . esc_html( $messages[ $code ] ?? $code ) . '</p></div>';
+	}
+
+	/**
+	 * The error for a refused schedule path list: the first id that is not known, else "choose at least one".
+	 */
+	private static function schedule_paths_message(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- shows a message only.
+		$sent  = isset( $_GET['perfchk_ids'] ) ? sanitize_text_field( wp_unslash( $_GET['perfchk_ids'] ) ) : '';
+		$known = Paths::ids();
+		foreach ( array_filter( explode( ',', $sent ) ) as $id ) {
+			if ( ! in_array( $id, $known, true ) ) {
+				/* translators: 1: path id, 2: known path ids. */
+				return sprintf( __( 'Unknown path "%1$s". Known paths: %2$s', 'performant-checkout-test' ), $id, implode( ', ', $known ) );
+			}
+		}
+		return __( 'Choose at least one path to run on the schedule.', 'performant-checkout-test' );
+	}
+
+	/**
+	 * The row the header shows: the newest overall and the newest of each scheduled path (schedule not off), the worst of them.
+	 *
+	 * @param array<int, array<string, mixed>> $results Rows, newest first.
+	 * @return array<string, mixed>
+	 */
+	private static function header_row( array $results ): array {
+		if ( ! $results ) {
+			return array();
+		}
+		$considered = array( $results[0] );
+		if ( 'off' !== Store::schedule() ) {
+			$seen = array();
+			foreach ( $results as $row ) {
+				$id = (string) ( $row['path'] ?? Paths::DEFAULT_ID );
+				if ( in_array( $id, Store::schedule_paths(), true ) && ! isset( $seen[ $id ] ) ) {
+					$seen[ $id ]  = true;
+					$considered[] = $row;
+				}
+			}
+		}
+		$rank  = array(
+			'fail'    => 0,
+			'blocked' => 1,
+			'skipped' => 2,
+			'pass'    => 3,
+		);
+		$worst = $results[0];
+		foreach ( $considered as $row ) {
+			$a = $rank[ $row['status'] ?? '' ] ?? 4;
+			$b = $rank[ $worst['status'] ?? '' ] ?? 4;
+			if ( $a < $b || ( $a === $b && (int) ( $row['started_at'] ?? 0 ) > (int) ( $worst['started_at'] ?? 0 ) ) ) {
+				$worst = $row;
+			}
+		}
+		return $worst;
 	}
 
 	/**
@@ -355,6 +420,7 @@ final class Screen {
 			echo '<p class="description" id="perfchk-next">' . esc_html( $next ) . '</p>';
 		}
 		echo '</td></tr>';
+		self::schedule_paths_row();
 		echo '<tr><th scope="row">' . esc_html__( 'Email me when a step fails', 'performant-checkout-test' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="alert_enabled" value="1" id="perfchk-alert"' . checked( Store::alert()['enabled'], true, false ) . '> ' . esc_html__( 'Email me when a step fails', 'performant-checkout-test' ) . '</label><br>';
 		echo '<label for="perfchk-email" class="screen-reader-text">' . esc_html__( 'Email address', 'performant-checkout-test' ) . '</label>';
@@ -367,6 +433,22 @@ final class Screen {
 		echo '</td></tr></tbody></table>';
 		echo '<p class="submit"><button type="submit" class="button button-secondary" id="perfchk-save">' . esc_html__( 'Save settings', 'performant-checkout-test' ) . '</button></p>';
 		echo '</form>';
+	}
+
+	/**
+	 * The "Paths on the schedule" row, only when the Run now picker is shown (F11).
+	 */
+	private static function schedule_paths_row(): void {
+		if ( ! Paths::has_extra() ) {
+			return;
+		}
+		$listed = Store::schedule_paths();
+		echo '<tr><th scope="row">' . esc_html__( 'Paths on the schedule', 'performant-checkout-test' ) . '</th><td><fieldset>';
+		echo '<legend class="screen-reader-text">' . esc_html__( 'Paths on the schedule', 'performant-checkout-test' ) . '</legend>';
+		foreach ( Paths::all() as $path ) {
+			echo '<label><input type="checkbox" name="schedule_paths[]" value="' . esc_attr( $path['id'] ) . '"' . checked( in_array( $path['id'], $listed, true ), true, false ) . '> ' . esc_html( self::path_option_label( $path ) ) . '</label><br>';
+		}
+		echo '</fieldset></td></tr>';
 	}
 
 	/**
