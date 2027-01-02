@@ -74,6 +74,8 @@ class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Lists that are refused, with the message each gets.
+	 *
 	 * @return array<string, array{0: array<int, string>, 1: string}>
 	 */
 	public function refused_schedule_paths(): array {
@@ -84,6 +86,8 @@ class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An unknown id or an empty list is refused and every setting is kept (F7).
+	 *
 	 * @dataProvider refused_schedule_paths
 	 *
 	 * @param array<int, string> $paths   The paths sent.
