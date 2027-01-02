@@ -52,12 +52,23 @@ final class Schedule {
 	}
 
 	/**
-	 * Do one run for a schedule tick. The Runner's lock stops overlap.
+	 * Run each listed path in turn (F11). Each run takes and releases the lock itself, so paths never overlap.
+	 * When a run holds the lock at the start, every listed path is recorded as skipped and none runs.
 	 *
 	 * @param Runner|null $runner Test seam; the event passes nothing.
 	 */
 	public static function run( $runner = null ): void {
-		( $runner instanceof Runner ? $runner : new Runner() )->run( 'schedule' );
+		$runner = $runner instanceof Runner ? $runner : new Runner();
+		$paths  = Store::schedule_paths();
+		if ( $runner->is_running() ) {
+			foreach ( $paths as $path ) {
+				$runner->skip( 'schedule', $path, 'Already running' );
+			}
+			return;
+		}
+		foreach ( $paths as $path ) {
+			$runner->run( 'schedule', $path );
+		}
 	}
 
 	/**

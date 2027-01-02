@@ -90,7 +90,7 @@ final class Runner {
 	 * Do one run and return the stored result row.
 	 *
 	 * @param string $trigger manual|schedule.
-	 * @param string $path    Path id; the schedule always runs default (SPEC §7).
+	 * @param string $path    Path id; the schedule runs each listed path (F11).
 	 * @return array<string, mixed>
 	 */
 	public function run( string $trigger, string $path = 'default' ): array {
@@ -102,8 +102,8 @@ final class Runner {
 		if ( ! ( $this->wc_active )() ) {
 			return $this->finish( $this->row( $trigger, $started, 'skipped', 'WooCommerce is not active', array(), $path ) );
 		}
-		if ( false !== get_transient( self::LOCK ) ) {
-			return $this->finish( $this->row( $trigger, $started, 'skipped', 'Already running', array(), $path ) );
+		if ( $this->is_running() ) {
+			return $this->skip( $trigger, $path, 'Already running' );
 		}
 		set_transient( self::LOCK, 'starting', self::LOCK_TTL );
 
@@ -125,6 +125,25 @@ final class Runner {
 			$cause  = 'WooCommerce was deactivated during the run';
 		}
 		return $this->finish( $this->row( $trigger, $started, $status, $cause, $this->complete( $lines ), $path ) );
+	}
+
+	/**
+	 * Whether a run holds the lock now.
+	 */
+	public function is_running(): bool {
+		return false !== get_transient( self::LOCK );
+	}
+
+	/**
+	 * Store and announce a skipped row for a path that did not run.
+	 *
+	 * @param string $trigger manual|schedule.
+	 * @param string $path    Path id.
+	 * @param string $cause   Why it did not run.
+	 * @return array<string, mixed>
+	 */
+	public function skip( string $trigger, string $path, string $cause ): array {
+		return $this->finish( $this->row( $trigger, (int) time(), 'skipped', $cause, array(), $path ) );
 	}
 
 	/**
