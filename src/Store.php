@@ -100,19 +100,19 @@ final class Store {
 	}
 
 	/**
-	 * The step of the open failure episode (null when none) and the last alert's send error (null when it sent).
+	 * One path's episode: its step (null when none is open) and its last alert's send error (null when it sent).
 	 *
+	 * @param string $path Path id.
 	 * @return array{step: string|null, error: array{at: int, message: string}|null}
 	 */
-	public static function alert_state(): array {
-		$value = get_option( self::ALERT_STATE, array() );
-		$value = is_array( $value ) ? $value : array();
-		$step  = isset( $value['step'] ) && is_string( $value['step'] ) ? $value['step'] : null;
+	public static function alert_state( string $path = 'default' ): array {
+		$entry = self::alert_states()[ $path ] ?? array();
+		$step  = isset( $entry['step'] ) && is_string( $entry['step'] ) ? $entry['step'] : null;
 		$error = null;
-		if ( isset( $value['error'] ) && is_array( $value['error'] ) && isset( $value['error']['message'] ) ) {
+		if ( isset( $entry['error'] ) && is_array( $entry['error'] ) && isset( $entry['error']['message'] ) ) {
 			$error = array(
-				'at'      => (int) ( $value['error']['at'] ?? 0 ),
-				'message' => (string) $value['error']['message'],
+				'at'      => (int) ( $entry['error']['at'] ?? 0 ),
+				'message' => (string) $entry['error']['message'],
 			);
 		}
 		return array(
@@ -122,22 +122,62 @@ final class Store {
 	}
 
 	/**
-	 * Remember the episode's step (null closes it) and the send error (null when the mail went out).
+	 * The newest send error of any path, or null when every path's last alert went out.
+	 *
+	 * @return array{at: int, message: string}|null
+	 */
+	public static function alert_error(): ?array {
+		$newest = null;
+		foreach ( array_keys( self::alert_states() ) as $path ) {
+			$error = self::alert_state( (string) $path )['error'];
+			if ( null !== $error && ( null === $newest || $error['at'] > $newest['at'] ) ) {
+				$newest = $error;
+			}
+		}
+		return $newest;
+	}
+
+	/**
+	 * Remember one path's episode step (null closes it) and send error (null when the mail went out).
+	 * Other paths' entries are kept as they are.
 	 *
 	 * @param string|null $step  Step key.
 	 * @param string|null $error Why the mail could not be sent; cut to 255 characters.
+	 * @param string      $path  Path id.
 	 */
-	public static function set_alert_state( ?string $step, ?string $error = null ): void {
-		self::write(
-			self::ALERT_STATE,
-			array(
-				'step'  => $step,
-				'error' => null === $error ? null : array(
-					'at'      => time(),
-					'message' => mb_substr( $error, 0, 255 ),
-				),
-			)
+	public static function set_alert_state( ?string $step, ?string $error = null, string $path = 'default' ): void {
+		$states          = self::alert_states();
+		$states[ $path ] = array(
+			'step'  => $step,
+			'error' => null === $error ? null : array(
+				'at'      => time(),
+				'message' => mb_substr( $error, 0, 255 ),
+			),
 		);
+		self::write( self::ALERT_STATE, $states );
+	}
+
+	/**
+	 * The stored entries keyed by path id. A v0.1/v0.2 flat value (top-level step/error) reads as the default
+	 * path's entry; 0.1.0 is unreleased, so there is no migration (SPEC §14).
+	 *
+	 * @return array<string, array<mixed>>
+	 */
+	private static function alert_states(): array {
+		$value = get_option( self::ALERT_STATE, array() );
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+		if ( array_key_exists( 'step', $value ) || array_key_exists( 'error', $value ) ) {
+			return array( 'default' => $value );
+		}
+		$states = array();
+		foreach ( $value as $path => $entry ) {
+			if ( is_array( $entry ) ) {
+				$states[ (string) $path ] = $entry;
+			}
+		}
+		return $states;
 	}
 
 	/**

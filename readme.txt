@@ -26,6 +26,7 @@ Extra paths run only when asked (in REST, or with `wp checkout-test run --checko
 * A checkout that needs a logged-in customer (guest checkout off, or a login form in place of the checkout) is reported as blocked, with its cause and a fix, not as a failure. The test never logs in or creates an account.
 * If WooCommerce is deactivated during a run, the run is recorded as skipped ("WooCommerce was deactivated during the run") and no failure email is sent.
 * With alerts on, you get one plain-text email when a run fails or is blocked, none while it keeps failing, and one when it works again. If the email cannot be sent, the screen says so.
+* Each path has its own alert. A scheduled run of an extra path sends its own email when it fails and when it works again, with the path's name (never its address) in the subject and body; the default path's emails are unchanged. An extra path started with Run now, REST or WP-CLI still sends no email.
 * The Checkout Test screen opens with a status header (green, amber or red) for the last result, with the cause, a fix and a Learn more link. The steps are shown in plain words.
 * A "Diagnostics for support" block with a Copy diagnostics button. The same facts, without results, are in Tools → Site Health → Info.
 * Settings have a "Keep data" option, off by default. When it is ticked, deleting the plugin keeps the results and settings. Test orders and the hidden test product are always removed.
